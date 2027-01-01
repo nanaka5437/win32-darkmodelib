@@ -437,6 +437,37 @@ static void renderButton(
 }
 
 /**
+ * @brief Gets state ID of an unchecked checkbox, radio, or tri-state button.
+ *
+ * Corresponding `RBS_*` constants have the same numeric values as `CBS_*` states.
+ *
+ * @param[in]   hWnd    Handle to the checkbox or radio button control.
+ * @param[in]   nState  Button state flags from `BM_GETSTATE`.
+ * @return State ID (`CBS_UNCHECKEDNORMAL`, `CBS_UNCHECKEDHOT`, etc.).
+ *
+ * @see paintButton()
+ */
+[[nodiscard]] static int getUncheckedStateId(HWND hWnd, DWORD nState) noexcept
+{
+	if (::IsWindowEnabled(hWnd) == FALSE)
+	{
+		return CBS_UNCHECKEDDISABLED;
+	}
+
+	if ((nState & BST_PUSHED) == BST_PUSHED)
+	{
+		return CBS_UNCHECKEDPRESSED;
+	}
+
+	if ((nState & BST_HOT) == BST_HOT)
+	{
+		return CBS_UNCHECKEDHOT;
+	}
+
+	return CBS_UNCHECKEDNORMAL;
+}
+
+/**
  * @brief Paints a checkbox, radio, or tri-state button with state-based visuals.
  *
  * Determines the appropriate themed part and state ID based on the control's
@@ -478,23 +509,7 @@ static void paintButton(HWND hWnd, HDC hdc, dmlib_subclass::ButtonData& buttonDa
 		case BS_AUTO3STATE:
 		{
 			iPartID = BP_CHECKBOX;
-
-			if (::IsWindowEnabled(hWnd) == FALSE)
-			{
-				iStateID = CBS_UNCHECKEDDISABLED;
-			}
-			else if ((nState & BST_PUSHED) == BST_PUSHED)
-			{
-				iStateID = CBS_UNCHECKEDPRESSED;
-			}
-			else if ((nState & BST_HOT) == BST_HOT)
-			{
-				iStateID = CBS_UNCHECKEDHOT;
-			}
-			else
-			{
-				iStateID = CBS_UNCHECKEDNORMAL;
-			}
+			iStateID = getUncheckedStateId(hWnd, nState);
 
 			if ((nState & BST_CHECKED) == BST_CHECKED)
 			{
@@ -512,27 +527,11 @@ static void paintButton(HWND hWnd, HDC hdc, dmlib_subclass::ButtonData& buttonDa
 		case BS_AUTORADIOBUTTON:
 		{
 			iPartID = BP_RADIOBUTTON;
-
-			if (::IsWindowEnabled(hWnd) == FALSE)
-			{
-				iStateID = RBS_UNCHECKEDDISABLED;
-			}
-			else if ((nState & BST_PUSHED) == BST_PUSHED)
-			{
-				iStateID = RBS_UNCHECKEDPRESSED;
-			}
-			else if ((nState & BST_HOT) == BST_HOT)
-			{
-				iStateID = RBS_UNCHECKEDHOT;
-			}
-			else
-			{
-				iStateID = RBS_UNCHECKEDNORMAL;
-			}
+			iStateID = getUncheckedStateId(hWnd, nState);
 
 			if ((nState & BST_CHECKED) == BST_CHECKED)
 			{
-				iStateID += 4;
+				iStateID += checkedOffset;
 			}
 
 			break;
@@ -1420,6 +1419,54 @@ static void paintUpDown(
 }
 
 /**
+ * @brief Handles `WM_PAINT` message for an up-down (spinner) control.
+ *
+ * Paints directly if animations are enabled, otherwise uses a memory buffer.
+ *
+ * @param[in]       hWnd        Handle to the up-down control.
+ * @param[in,out]   upDownData  Reference to layout and state information.
+ *
+ * @see paintUpDown()
+ * @see dmlib_subclass::UpDownSubclass()
+ */
+static void onPaintUpDown(HWND hWnd, dmlib_subclass::UpDownData& upDownData) noexcept
+{
+	const auto& hMemDC = upDownData.m_bufferData.getHMemDC();
+
+	PAINTSTRUCT ps{};
+	HDC hdc = ::BeginPaint(hWnd, &ps);
+
+	RECT rcClient{};
+	::GetClientRect(hWnd, &rcClient);
+	upDownData.updateRect(rcClient);
+
+	if (dmlib_paint::isAnimationEnabled())
+	{
+		paintUpDown(hWnd, hdc, upDownData);
+		::EndPaint(hWnd, &ps);
+		return;
+	}
+
+	if (!dmlib_paint::isRectValid(ps.rcPaint))
+	{
+		::EndPaint(hWnd, &ps);
+		return;
+	}
+
+	if (!upDownData.m_isHorizontal)
+	{
+		::OffsetRect(&ps.rcPaint, dmlib_subclass::UpDownData::kOffset, 0);
+		::OffsetRect(&rcClient, dmlib_subclass::UpDownData::kOffset, 0);
+	}
+
+	dmlib_paint::PaintWithBuffer<dmlib_subclass::UpDownData>(upDownData, hdc, ps,
+		[&]() noexcept { paintUpDown(hWnd, hMemDC, upDownData); },
+		rcClient);
+
+	::EndPaint(hWnd, &ps);
+}
+
+/**
  * @brief Window subclass procedure for owner drawn up-down (spinner) control.
  *
  * @param[in]   hWnd        Window handle being subclassed.
@@ -1479,37 +1526,7 @@ LRESULT CALLBACK dmlib_subclass::UpDownSubclass(
 				break;
 			}
 
-			PAINTSTRUCT ps{};
-			HDC hdc = ::BeginPaint(hWnd, &ps);
-
-			RECT rcClient{};
-			::GetClientRect(hWnd, &rcClient);
-			pUpDownData->updateRect(rcClient);
-
-			if (dmlib_paint::isAnimationEnabled())
-			{
-				paintUpDown(hWnd, hdc, *pUpDownData);
-				::EndPaint(hWnd, &ps);
-				return 0;
-			}
-
-			if (!dmlib_paint::isRectValid(ps.rcPaint))
-			{
-				::EndPaint(hWnd, &ps);
-				return 0;
-			}
-
-			if (!pUpDownData->m_isHorizontal)
-			{
-				::OffsetRect(&ps.rcPaint, UpDownData::kOffset, 0);
-				::OffsetRect(&rcClient, UpDownData::kOffset, 0);
-			}
-
-			dmlib_paint::PaintWithBuffer<UpDownData>(*pUpDownData, hdc, ps,
-				[&]() noexcept { paintUpDown(hWnd, hMemDC, *pUpDownData); },
-				rcClient);
-
-			::EndPaint(hWnd, &ps);
+			onPaintUpDown(hWnd, *pUpDownData);
 			return 0;
 		}
 
@@ -2770,6 +2787,46 @@ static void paintComboBox(HWND hWnd, HDC hdc, dmlib_subclass::ComboBoxData& comb
 }
 
 /**
+ * @brief Handles `WM_PAINT` message for a combo box control.
+ *
+ * Uses a memory buffer for `CBS_DROPDOWNLIST` style if animations are not enabled,
+ * otherwise paints directly.
+ *
+ * @param[in]       hWnd            Handle to the combo box control.
+ * @param[in,out]   comboBoxData    Reference to the combo box' theme, state, and style data.
+ *
+ * @see paintComboBox()
+ * @see dmlib_subclass::ComboBoxSubclass()
+ */
+static void onPaintComboBox(HWND hWnd, dmlib_subclass::ComboBoxData& comboBoxData) DMLIB_BUF_NOEXCEPT
+{
+	const auto& hMemDC = comboBoxData.m_bufferData.getHMemDC();
+
+	PAINTSTRUCT ps{};
+	HDC hdc = ::BeginPaint(hWnd, &ps);
+
+	if (!dmlib_paint::isAnimationEnabled()
+		&& comboBoxData.m_cbStyle == CBS_DROPDOWNLIST)
+	{
+		if (!dmlib_paint::isRectValid(ps.rcPaint))
+		{
+			::EndPaint(hWnd, &ps);
+			return;
+		}
+
+		dmlib_paint::PaintWithBuffer<dmlib_subclass::ComboBoxData>(comboBoxData, hdc, ps,
+			[&]() DMLIB_BUF_NOEXCEPT { paintComboBox(hWnd, hMemDC, comboBoxData); },
+			hWnd);
+	}
+	else
+	{
+		paintComboBox(hWnd, hdc, comboBoxData);
+	}
+
+	::EndPaint(hWnd, &ps);
+}
+
+/**
  * @brief Window subclass procedure for owner drawn combo box control.
  *
  * @param[in]   hWnd        Window handle being subclassed.
@@ -2829,28 +2886,7 @@ LRESULT CALLBACK dmlib_subclass::ComboBoxSubclass(
 				break;
 			}
 
-			PAINTSTRUCT ps{};
-			HDC hdc = ::BeginPaint(hWnd, &ps);
-
-			if (!dmlib_paint::isAnimationEnabled()
-				&& pComboboxData->m_cbStyle == CBS_DROPDOWNLIST)
-			{
-				if (!dmlib_paint::isRectValid(ps.rcPaint))
-				{
-					::EndPaint(hWnd, &ps);
-					return 0;
-				}
-
-				dmlib_paint::PaintWithBuffer<ComboBoxData>(*pComboboxData, hdc, ps,
-					[&]() DMLIB_BUF_NOEXCEPT { paintComboBox(hWnd, hMemDC, *pComboboxData); },
-					hWnd);
-			}
-			else
-			{
-				paintComboBox(hWnd, hdc, *pComboboxData);
-			}
-
-			::EndPaint(hWnd, &ps);
+			onPaintComboBox(hWnd, *pComboboxData);
 			return 0;
 		}
 
