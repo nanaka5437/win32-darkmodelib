@@ -30,9 +30,16 @@ namespace dmlib_mem
 #pragma warning(disable: 26485) // Expression 'array-name': No array to pointer decay (bounds.3).
 #endif
 
-	/// Nothrow variant of std::make_unique
-	template <class T, class... Args, std::enable_if_t<!std::is_array_v<T>, int> = 0>
-	[[nodiscard]] inline std::unique_ptr<T> make_unique_nothrow([[maybe_unused]] Args&&... args) noexcept(noexcept(std::remove_reference_t<T>(std::forward<Args>(args)...)))
+	/// Nothrow variant of std::make_unique without constructor arguments
+	template <class T, std::enable_if_t<!std::is_array_v<T>, int> = 0>
+	[[nodiscard]] inline std::unique_ptr<T> make_unique_nothrow() noexcept(noexcept(std::remove_reference_t<T>()))
+	{
+		return std::unique_ptr<T>(new (std::nothrow) T());
+	}
+
+	/// Nothrow variant of std::make_unique with at least one constructor argument
+	template <class T, class... Args, std::enable_if_t<!std::is_array_v<T> && (sizeof...(Args) > 0), int> = 0>
+	[[nodiscard]] inline std::unique_ptr<T> make_unique_nothrow(Args&&... args) noexcept(noexcept(std::remove_reference_t<T>(std::forward<Args>(args)...)))
 	{
 		return std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...)); // NOLINT(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 	}
