@@ -273,7 +273,9 @@ LRESULT CALLBACK dmlib_subclass::WindowCtlColorSubclass(
 	::SendMessage(lptbcd->nmcd.hdr.hwndFrom, TB_GETBUTTONINFO, lptbcd->nmcd.dwItemSpec, reinterpret_cast<LPARAM>(&tbi));
 
 	const bool isIcon = tbi.iImage != I_IMAGENONE;
-	const bool isDropDown = ((static_cast<WORD>(tbi.fsStyle) & BTNS_DROPDOWN) == BTNS_DROPDOWN) && isIcon; // has 2 "buttons"
+	// without `TBSTYLE_EX_DRAWDDARROWS` button is not split and has no arrow
+	const bool hasArrows = (::SendMessage(lptbcd->nmcd.hdr.hwndFrom, TB_GETEXTENDEDSTYLE, 0, 0) & TBSTYLE_EX_DRAWDDARROWS) == TBSTYLE_EX_DRAWDDARROWS;
+	const bool isDropDown = hasArrows && ((static_cast<WORD>(tbi.fsStyle) & BTNS_DROPDOWN) == BTNS_DROPDOWN) && isIcon; // has 2 "buttons"
 	if (isDropDown)
 	{
 		const auto idx = ::SendMessage(lptbcd->nmcd.hdr.hwndFrom, TB_COMMANDTOINDEX, lptbcd->nmcd.dwItemSpec, 0);
