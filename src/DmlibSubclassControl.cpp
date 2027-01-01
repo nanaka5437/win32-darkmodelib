@@ -3393,6 +3393,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
  * Draws the background, text, part separators, and optional size grip using
  * custom brushes, pens, and fonts. Supports owner-drawn parts and adapts
  * to the control's style flags and part configuration.
+ * In simple mode (`SB_SIMPLE`) only one text is drawn over the whole client area.
  *
  * @param[in]       hWnd            Handle to the status bar control.
  * @param[in]       hdc             Device context to paint into.
@@ -3425,17 +3426,29 @@ static void paintStatusBar(HWND hWnd, HDC hdc, dmlib_subclass::StatusBarData& st
 
 	::FillRect(hdc, &rcClient, dmlib::getBackgroundBrush());
 
-	const auto nParts = static_cast<int>(::SendMessage(hWnd, SB_GETPARTS, 0, 0));
+	// In simple mode `SB_GETPARTS` still returns number of hidden parts, `SB_GETRECT` fails,
+	// and text messages use simple mode text for any part.
+	const bool isSimple = ::SendMessage(hWnd, SB_ISSIMPLE, 0, 0) != FALSE;
+	const auto nParts = isSimple ? 1 : static_cast<int>(::SendMessage(hWnd, SB_GETPARTS, 0, 0));
 	DMLIB_BUF_WSTRING str;
 	RECT rcPart{};
 	RECT rcIntersect{};
 	// no edge before size grip
 	const int iLastDiv = nParts - (hasSizeGrip ? 1 : 0);
-	// Don't draw edge if there is only one part without size grip.
-	const bool drawEdge = (nParts >= 2 || !hasSizeGrip);
+	// Don't draw edge in simple mode or if there is only one part without size grip.
+	const bool drawEdge = !isSimple && (nParts >= 2 || !hasSizeGrip);
 	for (int i = 0; i < nParts; ++i)
 	{
-		::SendMessage(hWnd, SB_GETRECT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&rcPart));
+		if (isSimple)
+		{
+			rcPart = rcClient;
+			rcPart.top += borders.vertical;
+		}
+		else
+		{
+			::SendMessage(hWnd, SB_GETRECT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&rcPart));
+		}
+
 		if (::IntersectRect(&rcIntersect, &rcPart, &rcClient) == FALSE)
 		{
 			continue;
