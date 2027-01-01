@@ -24,6 +24,8 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <cstddef>
+#include <cstring>
 #include <memory>
 
 #if defined(_DARKMODELIB_CUSTOM_MEM) && (_DARKMODELIB_CUSTOM_MEM == 0x002)
@@ -1631,6 +1633,92 @@ static void paintTabItem(
 }
 
 /**
+ * @struct TabItemExtra
+ * @brief `TCITEM` replacement with room for application-defined data larger than `LPARAM`.
+ *
+ * With `TCIF_PARAM` the tab control copies as many bytes as were set via `TCM_SETITEMEXTRA`,
+ * which overruns `TCITEM` when the size is larger than `sizeof(LPARAM)`.
+ *
+ * Members:
+ * - `m_header` : Common header, same layout as the start of `TCITEM`.
+ * - `m_extra`  : Application-defined data, placed at the same offset as `TCITEM::lParam`.
+ *
+ * @note There is no message to query the size, so data larger than `kMaxSize` is not supported.
+ */
+struct TabItemExtra
+{
+	static constexpr size_t kMaxSize = 4096;
+
+	TCITEMHEADERW m_header{};
+	alignas(LPARAM) std::array<BYTE, kMaxSize> m_extra{};
+};
+
+static_assert(offsetof(TabItemExtra, m_extra) == offsetof(TCITEMW, lParam));
+
+/**
+ * @brief Retrieves application-defined data of a tab item.
+ *
+ * @param[in]   hWnd    Handle to the tab control.
+ * @param[in]   i       Index of the tab item.
+ * @param[out]  item    Buffer receiving the data.
+ * @param[in]   fill    Value of bytes not written by the tab control.
+ */
+static void getTabItemExtra(HWND hWnd, int i, TabItemExtra& item, BYTE fill) noexcept
+{
+	item.m_header.mask = TCIF_PARAM;
+	item.m_extra.fill(fill);
+	::SendMessage(hWnd, TCM_GETITEM, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&item));
+}
+
+/**
+ * @brief Checks if the tab control stores more application-defined data than fits in `LPARAM`.
+ *
+ * Retrieves the same item with two different fill values. A byte written by the tab control
+ * differs from at least one of them.
+ *
+ * @param[in]       hWnd    Handle to the tab control.
+ * @param[in,out]   item    Buffer used to retrieve the data.
+ * @return `true` if data set via `TCM_SETITEMEXTRA` is larger than `sizeof(LPARAM)`.
+ *
+ * @note Size is shared by all items and cannot be changed while the tab control has items.
+ */
+static bool hasLargeTabItemExtra(HWND hWnd, TabItemExtra& item) noexcept
+{
+	for (const auto fill : { BYTE{ 0x00 }, BYTE{ 0xFF } })
+	{
+		getTabItemExtra(hWnd, 0, item, fill);
+		if (std::any_of(item.m_extra.cbegin() + sizeof(LPARAM), item.m_extra.cend(),
+			[fill](BYTE b) noexcept { return b != fill; }))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * @brief Retrieves value for `DRAWITEMSTRUCT::itemData` in the same way as the native tab control.
+ *
+ * @param[in]   hWnd            Handle to the tab control.
+ * @param[in]   i               Index of the tab item.
+ * @param[out]  item            Buffer receiving the data, must outlive use of the returned value.
+ * @param[in]   hasLargeExtra   Result of @ref hasLargeTabItemExtra.
+ * @return Pointer to the data if it is larger than `LPARAM`, otherwise the data itself.
+ */
+static ULONG_PTR getTabItemData(HWND hWnd, int i, TabItemExtra& item, bool hasLargeExtra) noexcept
+{
+	getTabItemExtra(hWnd, i, item, 0);
+	if (hasLargeExtra)
+	{
+		return reinterpret_cast<ULONG_PTR>(item.m_extra.data());
+	}
+
+	ULONG_PTR itemData = 0;
+	std::memcpy(&itemData, item.m_extra.data(), sizeof(itemData));
+	return itemData;
+}
+
+/**
  * @brief Custom paints tab items.
  *
  * Iterates through all tabs in a `SysTabControl32`, applying customized backgrounds,
@@ -1702,6 +1790,8 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	const int iFocusTab = hasFocus ? TabCtrl_GetCurFocus(hWnd) : -1;
 	const bool hideFocus = hasFocus
 		&& ((static_cast<DWORD>(::SendMessage(hWnd, WM_QUERYUISTATE, 0, 0)) & UISF_HIDEFOCUS) == UISF_HIDEFOCUS);
+	TabItemExtra itemExtra{};
+	const bool hasLargeExtra = isOwnerDraw && nTabs > 0 && hasLargeTabItemExtra(hWnd, itemExtra);
 
 	for (int i = 0; i < nTabs; ++i)
 	{
@@ -1716,10 +1806,6 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 
 		if (isOwnerDraw)
 		{
-			TCITEMW tci{};
-			tci.mask = TCIF_PARAM;
-			TabCtrl_GetItem(hWnd, i, &tci);
-
 			UINT itemState = 0;
 			if (iSelTab == i)
 			{
@@ -1747,7 +1833,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 				, hWnd
 				, hdc
 				, rcItem
-				, static_cast<ULONG_PTR>(tci.lParam)
+				, getTabItemData(hWnd, i, itemExtra, hasLargeExtra)
 			};
 
 			const COLORREF clrText = isDisabled
@@ -1858,6 +1944,17 @@ LRESULT CALLBACK dmlib_subclass::TabPaintSubclass(
 
 			::EndPaint(hWnd, &ps);
 			return 0;
+		}
+
+		case WM_ENABLE:
+		{
+			if (!dmlib::isEnabled())
+			{
+				break;
+			}
+
+			::RedrawWindow(hWnd, nullptr, nullptr, RDW_INVALIDATE);
+			break;
 		}
 
 		case WM_UPDATEUISTATE:
