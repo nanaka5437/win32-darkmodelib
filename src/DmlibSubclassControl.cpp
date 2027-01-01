@@ -3709,15 +3709,15 @@ LRESULT CALLBACK dmlib_subclass::StatusBarSubclass(
  * - `rcFilled`: the portion of the progress bar that is filled.
  * - `rcEmpty`: the remaining portion that is unfilled.
  *
- * The function modifies `rcEmpty->left` to avoid overpainting the filled area.
+ * Horizontal progress bar is filled from left to right, vertical from bottom to top.
+ * The function modifies `rcEmpty->left` or `rcEmpty->bottom` to avoid overpainting the filled area.
  *
  * @param[in]   hWnd        Handle to the progress bar control.
  * @param[in]   rcEmpty     Pointer to the full client rectangle of the progress bar (in/out).
  * @param[in]   rcFilled    Pointer to a rectangle that will receive the filled portion (out).
- *
- * @note This function assumes horizontal progress bars.
+ * @param[in]   isVertical  Whether the progress bar has `PBS_VERTICAL` style.
  */
-static void getProgressBarRects(HWND hWnd, RECT* rcEmpty, RECT* rcFilled) noexcept
+static void getProgressBarRects(HWND hWnd, RECT* rcEmpty, RECT* rcFilled, bool isVertical) noexcept
 {
 	const auto pos = static_cast<int>(::SendMessage(hWnd, PBM_GETPOS, 0, 0));
 
@@ -3728,13 +3728,22 @@ static void getProgressBarRects(HWND hWnd, RECT* rcEmpty, RECT* rcFilled) noexce
 	const int currPos = pos - iMin;
 	if (currPos != 0)
 	{
-		const int totalWidth = rcEmpty->right - rcEmpty->left;
-		rcFilled->left = rcEmpty->left;
-		rcFilled->top = rcEmpty->top;
-		rcFilled->bottom = rcEmpty->bottom;
-		rcFilled->right = rcEmpty->left + static_cast<int>(static_cast<double>(currPos) / (range.iHigh - iMin) * totalWidth);
+		const double filledRatio = static_cast<double>(currPos) / (range.iHigh - iMin);
+		*rcFilled = *rcEmpty;
 
-		rcEmpty->left = rcFilled->right; // to avoid painting under filled part
+		// change empty part to avoid painting under filled part
+		if (isVertical)
+		{
+			const int totalHeight = rcEmpty->bottom - rcEmpty->top;
+			rcFilled->top = rcEmpty->bottom - static_cast<int>(filledRatio * totalHeight);
+			rcEmpty->bottom = rcFilled->top;
+		}
+		else
+		{
+			const int totalWidth = rcEmpty->right - rcEmpty->left;
+			rcFilled->right = rcEmpty->left + static_cast<int>(filledRatio * totalWidth);
+			rcEmpty->left = rcFilled->right;
+		}
 	}
 }
 
@@ -3764,9 +3773,11 @@ static void paintProgressBar(HWND hWnd, HDC hdc, const dmlib_subclass::ProgressB
 	::InflateRect(&rcClient, -1, -1);
 	rcClient.left = 1;
 
+	const bool isVertical = (::GetWindowLongPtr(hWnd, GWL_STYLE) & PBS_VERTICAL) == PBS_VERTICAL;
+
 	RECT rcFill{};
-	getProgressBarRects(hWnd, &rcClient, &rcFill);
-	::DrawThemeBackground(hTheme, hdc, PP_FILL, progressBarData.m_iStateID, &rcFill, nullptr);
+	getProgressBarRects(hWnd, &rcClient, &rcFill, isVertical);
+	::DrawThemeBackground(hTheme, hdc, isVertical ? PP_FILLVERT : PP_FILL, progressBarData.m_iStateID, &rcFill, nullptr);
 	::FillRect(hdc, &rcClient, dmlib::getCtrlBackgroundBrush());
 }
 
