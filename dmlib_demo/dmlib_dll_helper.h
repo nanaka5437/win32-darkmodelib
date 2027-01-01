@@ -115,6 +115,7 @@ namespace dmlib
 		COLORREF edge = 0;
 		COLORREF hotEdge = 0;
 		COLORREF disabledEdge = 0;
+		COLORREF highlight = 0;
 	};
 
 	struct ColorsView
@@ -169,6 +170,10 @@ namespace dmlib
 		useDlgProcCtl,    ///< True if WM_CTLCOLORxxx can be handled directly in dialog procedure.
 		preferTheme,      ///< True if theme is supported and can be used over subclass, e.g. combo box on Windows 10+.
 		useSBFix,         ///< '1' if scroll bar fix is applied to all scroll bars, '2' if scroll bar fix can be limited to specific window.
+		//
+		/// '0x001' if custom nothrow implementation of std::make_unique is used,
+		/// '0x002' if also custom buffer instead of std::wstring is used.
+		memAPI,
 		maxValue          ///< Sentinel value for internal validation (not intended for use).
 	};
 
@@ -228,7 +233,7 @@ namespace dmlib
 		inline COLORREF DummySetDisabledEdgeColor(COLORREF) { return CLR_INVALID; }
 		inline COLORREF DummySetHighlightColor(COLORREF) { return CLR_INVALID; }
 
-		inline void DummySetThemeColors(Colors) {}
+		inline void DummySetThemeColors(const Colors*) {}
 		inline void DummyUpdateThemeBrushesAndPens() {}
 
 		[[nodiscard]] inline COLORREF DummyGetBackgroundColor() { return CLR_INVALID; }
@@ -272,7 +277,7 @@ namespace dmlib
 		inline COLORREF DummySetHeaderTextColor(COLORREF) { return CLR_INVALID; }
 		inline COLORREF DummySetHeaderEdgeColor(COLORREF) { return CLR_INVALID; }
 
-		inline void DummySetViewColors(ColorsView) {}
+		inline void DummySetViewColors(const ColorsView*) {}
 		inline void DummyUpdateViewBrushesAndPens() {}
 
 		[[nodiscard]] inline COLORREF DummyGetViewBackgroundColor() { return CLR_INVALID; }
@@ -373,7 +378,7 @@ namespace dmlib
 
 		inline void DummySetDarkExplorerTheme(HWND) {}
 		inline void DummySetDarkScrollBar(HWND) {}
-		inline void DummySetDarkTooltips(HWND, int) {}
+		inline void DummySetDarkTooltips(HWND, UINT) {}
 		inline void DummySetDarkThemeTheme(HWND) {}
 
 		inline void DummySetDarkLineAbovePanelToolbar(HWND) {}
@@ -410,7 +415,7 @@ namespace dmlib
 		inline void DummySetWindowStyle(HWND, bool, LONG_PTR) {}
 		inline void DummySetWindowExStyle(HWND, bool, LONG_PTR) {}
 		inline void DummyReplaceExEdgeWithBorder(HWND, bool, LONG_PTR) {}
-		inline void DummyReplaceClientEdgeWithBorderSafeEx(HWND) {}
+		inline void DummyReplaceClientEdgeWithBorderSafeEx(HWND, bool) {}
 		inline void DummyReplaceClientEdgeWithBorderSafe(HWND) {}
 
 		inline void DummySetProgressBarClassicTheme(HWND) {}
@@ -550,7 +555,7 @@ namespace dmlib
 	using setHighlightColor_t = auto (*)(COLORREF clrNew) -> COLORREF;
 	inline setHighlightColor_t setHighlightColor = nullptr;
 
-	using setThemeColors_t = void (*)(Colors colors);
+	using setThemeColors_t = void (*)(const Colors* colors);
 	inline setThemeColors_t setThemeColors = nullptr;
 
 	using updateThemeBrushesAndPens_t = void (*)();
@@ -658,7 +663,7 @@ namespace dmlib
 	using setHeaderEdgeColor_t = auto (*)(COLORREF clrNew) -> COLORREF;
 	inline setHeaderEdgeColor_t setHeaderEdgeColor = nullptr;
 
-	using setViewColors_t = void (*)(ColorsView colors);
+	using setViewColors_t = void (*)(const ColorsView* colors);
 	inline setViewColors_t setViewColors = nullptr;
 
 	using updateViewBrushesAndPens_t = void (*)();
@@ -862,8 +867,11 @@ namespace dmlib
 	using setDarkScrollBar_t = void (*)(HWND hWnd);
 	inline setDarkScrollBar_t setDarkScrollBar = nullptr;
 
-	using setDarkTooltips_t = void (*)(HWND hWnd, int tooltipType);
+	using setDarkTooltips_t = void (*)(HWND hWnd, UINT tooltipType);
 	inline setDarkTooltips_t setDarkTooltips = nullptr;
+
+	using setDarkThemeTheme_t = void (*)(HWND hWnd);
+	inline setDarkThemeTheme_t setDarkThemeTheme = nullptr;
 
 	using setDarkLineAbovePanelToolbar_t = void (*)(HWND hWnd);
 	inline setDarkLineAbovePanelToolbar_t setDarkLineAbovePanelToolbar = nullptr;
@@ -940,7 +948,7 @@ namespace dmlib
 	using replaceExEdgeWithBorder_t = void (*)(HWND hWnd, bool replace, LONG_PTR exStyleFlag);
 	inline replaceExEdgeWithBorder_t replaceExEdgeWithBorder = nullptr;
 
-	using replaceClientEdgeWithBorderSafeEx_t = void (*)(HWND hWnd);
+	using replaceClientEdgeWithBorderSafeEx_t = void (*)(HWND hWnd, bool replace);
 	inline replaceClientEdgeWithBorderSafeEx_t replaceClientEdgeWithBorderSafeEx = nullptr;
 
 	using replaceClientEdgeWithBorderSafe_t = void (*)(HWND hWnd);
@@ -949,25 +957,25 @@ namespace dmlib
 	using setProgressBarClassicTheme_t = void (*)(HWND hWnd);
 	inline setProgressBarClassicTheme_t setProgressBarClassicTheme = nullptr;
 
-	using onCtlColor_t = void (*)(HDC hdc);
+	using onCtlColor_t = auto (*)(HDC hdc) -> LRESULT;
 	inline onCtlColor_t onCtlColor = nullptr;
 
-	using onCtlColorCtrl_t = void (*)(HDC hdc);
+	using onCtlColorCtrl_t = auto (*)(HDC hdc) -> LRESULT;
 	inline onCtlColorCtrl_t onCtlColorCtrl = nullptr;
 
-	using onCtlColorDlg_t = void (*)(HDC hdc);
+	using onCtlColorDlg_t = auto (*)(HDC hdc) -> LRESULT;
 	inline onCtlColorDlg_t onCtlColorDlg = nullptr;
 
-	using onCtlColorError_t = void (*)(HDC hdc);
+	using onCtlColorError_t = auto (*)(HDC hdc) -> LRESULT;
 	inline onCtlColorError_t onCtlColorError = nullptr;
 
-	using onCtlColorDlgStaticText_t = void (*)(HDC hdc, bool isTextEnabled);
+	using onCtlColorDlgStaticText_t = auto (*)(HDC hdc, bool isTextEnabled) -> LRESULT;
 	inline onCtlColorDlgStaticText_t onCtlColorDlgStaticText = nullptr;
 
-	using onCtlColorDlgLinkText_t = void (*)(HDC hdc, bool isTextEnabled);
+	using onCtlColorDlgLinkText_t = auto (*)(HDC hdc, bool isTextEnabled) -> LRESULT;
 	inline onCtlColorDlgLinkText_t onCtlColorDlgLinkText = nullptr;
 
-	using onCtlColorListbox_t = void (*)(WPARAM wParam, LPARAM lParam);
+	using onCtlColorListbox_t = auto (*)(WPARAM wParam, LPARAM lParam) -> LRESULT;
 	inline onCtlColorListbox_t onCtlColorListbox = nullptr;
 
 	using HookDlgProc_t = auto (CALLBACK*)(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) -> UINT_PTR;
