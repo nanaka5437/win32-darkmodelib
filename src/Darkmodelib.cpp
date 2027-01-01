@@ -1793,6 +1793,13 @@ void dmlib::removeHeaderCtrlSubclass(HWND hWnd)
  */
 void dmlib::setStatusBarCtrlSubclass(HWND hWnd)
 {
+	// Font is owned by subclass data, do not create it if the control is already subclassed.
+	if (static constexpr auto subclassID = static_cast<UINT_PTR>(dmlib_subclass::SubclassID::statusBar);
+		::GetWindowSubclass(hWnd, dmlib_subclass::StatusBarSubclass, subclassID, nullptr) == TRUE)
+	{
+		return;
+	}
+
 	const auto lf = LOGFONT{ dmlib_dpi::getSysFontForDpi(::GetParent(hWnd), dmlib_dpi::FontType::status) };
 	dmlib_subclass::SetSubclass<dmlib_subclass::StatusBarData>(hWnd, dmlib_subclass::StatusBarSubclass, dmlib_subclass::SubclassID::statusBar, ::CreateFontIndirectW(&lf));
 }
