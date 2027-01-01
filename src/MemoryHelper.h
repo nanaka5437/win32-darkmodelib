@@ -32,7 +32,7 @@ namespace dmlib_mem
 
 	/// Nothrow variant of std::make_unique
 	template <class T, class... Args, std::enable_if_t<!std::is_array_v<T>, int> = 0>
-	[[nodiscard]] inline std::unique_ptr<T> make_unique_nothrow(Args&&... args) noexcept(noexcept(std::remove_reference_t<T>(std::forward<Args>(args)...)))
+	[[nodiscard]] inline std::unique_ptr<T> make_unique_nothrow([[maybe_unused]] Args&&... args) noexcept(noexcept(std::remove_reference_t<T>(std::forward<Args>(args)...)))
 	{
 		return std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...)); // NOLINT(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 	}
