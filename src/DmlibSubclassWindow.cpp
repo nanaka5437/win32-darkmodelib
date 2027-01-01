@@ -436,6 +436,63 @@ LRESULT CALLBACK dmlib_subclass::WindowCtlColorSubclass(
 }
 
 /**
+ * @brief Fills background of a list view item in `LVS_REPORT` mode, column by column.
+ *
+ * Uses theme dependent padding to keep gaps between columns.
+ *
+ * @param[in]   nmcd    Custom draw data of the list view item.
+ * @param[in]   hBrush  Brush used to fill the background.
+ *
+ * @see prepaintListViewItem()
+ */
+static void fillListViewReportItem(const NMCUSTOMDRAW& nmcd, HBRUSH hBrush) noexcept
+{
+	const auto& hList = nmcd.hdr.hwndFrom;
+	auto* hHeader = ListView_GetHeader(hList);
+	const auto nCol = Header_GetItemCount(hHeader);
+	const LONG paddingLeft = dmlib::isThemeDark() ? 1 : 0;
+	const LONG paddingRight = dmlib::isThemeDark() ? 2 : 1;
+
+	// Bounds for column 0 are always for the whole row,
+	// so its position must be calculated, as columns can be reordered.
+	LONG offsetLeft = 0;
+	for (int i = 0; i < nCol; ++i)
+	{
+		const int idx = Header_OrderToIndex(hHeader, i);
+		if (idx == 0)
+		{
+			break;
+		}
+		offsetLeft += ListView_GetColumnWidth(hList, idx);
+	}
+
+	const auto lvii = LVITEMINDEX{ static_cast<int>(nmcd.dwItemSpec), 0 };
+	const LONG columnLeft = nmcd.rc.left + offsetLeft;
+	RECT rcSubitem{
+		columnLeft - (offsetLeft > 0 ? paddingLeft : 0)
+		, nmcd.rc.top
+		, columnLeft + ListView_GetColumnWidth(hList, 0) - paddingRight
+		, nmcd.rc.bottom
+	};
+	::FillRect(nmcd.hdc, &rcSubitem, hBrush);
+
+	for (int i = 1; i < nCol; ++i)
+	{
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wcast-qual" // cast from 'const type *' to 'type *' drops const
+#endif
+		ListView_GetItemIndexRect(hList, &lvii, i, LVIR_BOUNDS, &rcSubitem);
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
+		rcSubitem.left -= paddingLeft;
+		rcSubitem.right -= paddingRight;
+		::FillRect(nmcd.hdc, &rcSubitem, hBrush);
+	}
+}
+
+/**
  * @brief Applies custom drawing to a list view item during `CDDS_ITEMPREPAINT`.
  *
  * Sets text/background colors and fills the item rectangle based on state and style.
@@ -482,48 +539,7 @@ static void prepaintListViewItem(LPNMLVCUSTOMDRAW& lplvcd, bool isReport, bool h
 		}
 		else
 		{
-			auto* hHeader = ListView_GetHeader(hList);
-			const auto nCol = Header_GetItemCount(hHeader);
-			const LONG paddingLeft = dmlib::isThemeDark() ? 1 : 0;
-			const LONG paddingRight = dmlib::isThemeDark() ? 2 : 1;
-
-			// Bounds for column 0 are always for the whole row,
-			// so its position must be calculated, as columns can be reordered.
-			LONG offsetLeft = 0;
-			for (int i = 0; i < nCol; ++i)
-			{
-				const int idx = Header_OrderToIndex(hHeader, i);
-				if (idx == 0)
-				{
-					break;
-				}
-				offsetLeft += ListView_GetColumnWidth(hList, idx);
-			}
-
-			const auto lvii = LVITEMINDEX{ static_cast<int>(lplvcd->nmcd.dwItemSpec), 0 };
-			const LONG columnLeft = lplvcd->nmcd.rc.left + offsetLeft;
-			RECT rcSubitem{
-				columnLeft - (offsetLeft > 0 ? paddingLeft : 0)
-				, lplvcd->nmcd.rc.top
-				, columnLeft + ListView_GetColumnWidth(hList, 0) - paddingRight
-				, lplvcd->nmcd.rc.bottom
-			};
-			::FillRect(lplvcd->nmcd.hdc, &rcSubitem, hBrush);
-
-			for (int i = 1; i < nCol; ++i)
-			{
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wcast-qual" // cast from 'const type *' to 'type *' drops const
-#endif
-				ListView_GetItemIndexRect(hList, &lvii, i, LVIR_BOUNDS, &rcSubitem);
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
-				rcSubitem.left -= paddingLeft;
-				rcSubitem.right -= paddingRight;
-				::FillRect(lplvcd->nmcd.hdc, &rcSubitem, hBrush);
-			}
+			fillListViewReportItem(lplvcd->nmcd, hBrush);
 		}
 	}
 	else if (hasGridLines)

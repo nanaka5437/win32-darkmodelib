@@ -235,6 +235,52 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
 }
 
 /**
+ * @brief Gets text format flags for a checkbox, radio, or tri-state button.
+ *
+ * @param[in]   isMultiline     Whether text can be wrapped to multiple lines.
+ * @param[in]   isCenter        Whether text is centered horizontally.
+ * @param[in]   isRight         Whether text is aligned to the right, ignored if `isCenter` is `true`.
+ * @param[in]   uiState         UI state flags from `WM_QUERYUISTATE`.
+ * @return Combination of `DT_*` flags for `DrawThemeTextEx`.
+ *
+ * @see renderButton()
+ */
+[[nodiscard]] static DWORD getButtonTextFlags(
+	bool isMultiline,
+	bool isCenter,
+	bool isRight,
+	DWORD uiState
+) noexcept
+{
+	DWORD dtFlags = DT_LEFT;
+	if (isMultiline)
+	{
+		dtFlags |= DT_WORDBREAK;
+	}
+	else
+	{
+		dtFlags |= DT_SINGLELINE;
+	}
+
+	if (isCenter)
+	{
+		dtFlags |= DT_CENTER;
+	}
+	else if (isRight)
+	{
+		dtFlags |= DT_RIGHT;
+	}
+
+	// hide prefix
+	if ((uiState & UISF_HIDEACCEL) == UISF_HIDEACCEL)
+	{
+		dtFlags |= DT_HIDEPREFIX;
+	}
+
+	return dtFlags;
+}
+
+/**
  * @brief Draws a themed owner drawn checkbox, radio, or tri-state button (excluding push-like buttons).
  *
  * Internally used by @ref paintButton to draw visual elements such as checkbox glyphs
@@ -294,32 +340,8 @@ static void renderButton(
 	const bool isTop = (nStyle & BS_VCENTER) == BS_TOP;
 	const bool isBottom = (nStyle & BS_VCENTER) == BS_BOTTOM;
 
-	DWORD dtFlags = DT_LEFT;
-	if (isMultiline)
-	{
-		dtFlags |= DT_WORDBREAK;
-	}
-	else
-	{
-		dtFlags |= DT_SINGLELINE;
-	}
-
-	if (isCenter)
-	{
-		dtFlags |= DT_CENTER;
-	}
-	else if (isRight)
-	{
-		dtFlags |= DT_RIGHT;
-	}
-
 	const auto uiState = static_cast<DWORD>(::SendMessage(hWnd, WM_QUERYUISTATE, 0, 0));
-
-	// hide prefix
-	if ((uiState & UISF_HIDEACCEL) == UISF_HIDEACCEL)
-	{
-		dtFlags |= DT_HIDEPREFIX;
-	}
+	const DWORD dtFlags = getButtonTextFlags(isMultiline, isCenter, isRight, uiState);
 
 	// Text and box part
 
