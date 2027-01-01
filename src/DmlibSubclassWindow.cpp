@@ -485,11 +485,25 @@ static void prepaintListViewItem(LPNMLVCUSTOMDRAW& lplvcd, bool isReport, bool h
 			const LONG paddingLeft = dmlib::isThemeDark() ? 1 : 0;
 			const LONG paddingRight = dmlib::isThemeDark() ? 2 : 1;
 
+			// Bounds for column 0 are always for the whole row,
+			// so its position must be calculated, as columns can be reordered.
+			LONG offsetLeft = 0;
+			for (int i = 0; i < nCol; ++i)
+			{
+				const int idx = Header_OrderToIndex(hHeader, i);
+				if (idx == 0)
+				{
+					break;
+				}
+				offsetLeft += ListView_GetColumnWidth(hList, idx);
+			}
+
 			const auto lvii = LVITEMINDEX{ static_cast<int>(lplvcd->nmcd.dwItemSpec), 0 };
+			const LONG columnLeft = lplvcd->nmcd.rc.left + offsetLeft;
 			RECT rcSubitem{
-				lplvcd->nmcd.rc.left
+				columnLeft - (offsetLeft > 0 ? paddingLeft : 0)
 				, lplvcd->nmcd.rc.top
-				, lplvcd->nmcd.rc.left + ListView_GetColumnWidth(hList, 0) - paddingRight
+				, columnLeft + ListView_GetColumnWidth(hList, 0) - paddingRight
 				, lplvcd->nmcd.rc.bottom
 			};
 			::FillRect(lplvcd->nmcd.hdc, &rcSubitem, hBrush);
