@@ -1793,6 +1793,43 @@ static ULONG_PTR getTabItemData(HWND hWnd, int i, TabItemExtra& item, bool hasLa
 }
 
 /**
+ * @brief Gets the item state for a tab of an owner drawn tab control.
+ *
+ * @param[in]   isSelected  Whether the tab is selected.
+ * @param[in]   isFocused   Whether the tab has focus.
+ * @param[in]   hideFocus   Whether focus cue is hidden, used only if the tab has focus.
+ * @param[in]   isDisabled  Whether the tab control is disabled.
+ * @return UINT Combination of `ODS_*` flags.
+ *
+ * @see paintTab()
+ */
+[[nodiscard]] static UINT getTabItemState(bool isSelected, bool isFocused, bool hideFocus, bool isDisabled) noexcept
+{
+	UINT itemState = 0;
+
+	if (isSelected)
+	{
+		itemState |= ODS_SELECTED;
+	}
+
+	if (isFocused)
+	{
+		itemState |= ODS_FOCUS;
+		if (hideFocus)
+		{
+			itemState |= ODS_NOFOCUSRECT;
+		}
+	}
+
+	if (isDisabled)
+	{
+		itemState |= ODS_DISABLED;
+	}
+
+	return itemState;
+}
+
+/**
  * @brief Custom paints tab items.
  *
  * Iterates through all tabs in a `SysTabControl32`, applying customized backgrounds,
@@ -1880,40 +1917,22 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 
 		if (isOwnerDraw)
 		{
-			UINT itemState = 0;
-			if (iSelTab == i)
-			{
-				itemState |= ODS_SELECTED;
-			}
-			if (hasFocus && iFocusTab == i)
-			{
-				itemState |= ODS_FOCUS;
-				if (hideFocus)
-				{
-					itemState |= ODS_NOFOCUSRECT;
-				}
-			}
-			if (isDisabled)
-			{
-				itemState |= ODS_DISABLED;
-			}
+			const bool isSelected = (iSelTab == i);
+			const bool isFocused = hasFocus && (iFocusTab == i);
 
 			const DRAWITEMSTRUCT dis{
 				ODT_TAB
 				, ctlId
 				, static_cast<UINT>(i)
 				, ODA_DRAWENTIRE
-				, itemState
+				, getTabItemState(isSelected, isFocused, hideFocus, isDisabled)
 				, hWnd
 				, hdc
 				, rcItem
 				, getTabItemData(hWnd, i, itemExtra, hasLargeExtra)
 			};
 
-			const COLORREF clrText = isDisabled
-				? dmlib::getDisabledTextColor()
-				: ((iSelTab == i) ? dmlib::getTextColor() : dmlib::getDarkerTextColor());
-			::SetTextColor(hdc, clrText);
+			::SetTextColor(hdc, getColorFromState(isDisabled, isSelected));
 			::SendMessage(hParent, WM_DRAWITEM, ctlId, reinterpret_cast<LPARAM>(&dis));
 			continue;
 		}
