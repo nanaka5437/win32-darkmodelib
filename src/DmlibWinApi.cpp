@@ -404,7 +404,7 @@ void dmlib_win32api::InitDarkMode() noexcept
 #if defined(_DARKMODELIB_ALLOW_OLD_OS) && (_DARKMODELIB_ALLOW_OLD_OS > 0)
 		if (g_buildNumber < g_win10Build1903)
 		{
-			ptrFnOrd135NotNullptr = LoadFn(hUxtheme, pfAllowDarkModeForApp, 135);
+			ptrFnOrd135NotNullptr = dmlib_module::LoadFn(hUxtheme, pfAllowDarkModeForApp, 135);
 		}
 		else
 #endif
@@ -413,9 +413,6 @@ void dmlib_win32api::InitDarkMode() noexcept
 		}
 
 		if (ptrFnOrd135NotNullptr
-#if defined(_DARKMODELIB_ALLOW_OLD_OS) && (_DARKMODELIB_ALLOW_OLD_OS > 0)
-			&& ptrFnOrd132NotNullptr
-#endif
 #if defined(_DARKMODELIB_USE_SCROLLBAR_FIX) && (_DARKMODELIB_USE_SCROLLBAR_FIX > 0)
 			&& dmlib_hook::loadOpenNcThemeData(hUxtheme)
 #endif
