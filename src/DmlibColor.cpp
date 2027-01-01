@@ -19,6 +19,7 @@
 #include <dwmapi.h>
 #include <shlwapi.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "Darkmodelib.h"
@@ -109,18 +110,32 @@ static COLORREF adjustClrLightness(COLORREF clr, bool useDark) noexcept
 	::ColorRGBToHLS(clr, &h, &l, &s);
 
 	static constexpr double lightnessThreshold = 50.0 - 3.0;
-	static constexpr WORD saturationAdjustment = 20;
-	static constexpr WORD luminanceAdjustment = 50;
+	static constexpr int saturationAdjustment = 20;
+	static constexpr int luminanceAdjustment = 50;
+
+	// Keep values in the range used by `::ColorHLSToRGB`.
+	auto adjust = [](WORD value, int adjustment) noexcept
+	{
+		static constexpr int maxHLS = 240;
+		return static_cast<WORD>(std::clamp(value + adjustment, 0, maxHLS));
+	};
 
 	if (dmlib_color::calculatePerceivedLightness(clr) < lightnessThreshold)
 	{
-		s -= saturationAdjustment;
-		l += luminanceAdjustment;
+		s = adjust(s, -saturationAdjustment);
+		l = adjust(l, luminanceAdjustment);
+
+		// `::ColorHLSToRGB` returns black for color without saturation, if hue has other value than undefined.
+		if (static constexpr WORD undefinedHue = 160;
+			s == 0)
+		{
+			h = undefinedHue;
+		}
 		return useDark ? ::ColorHLSToRGB(h, l, s) : clr;
 	}
 
-	s += saturationAdjustment;
-	l -= luminanceAdjustment;
+	s = adjust(s, saturationAdjustment);
+	l = adjust(l, -luminanceAdjustment);
 	return useDark ? clr : ::ColorHLSToRGB(h, l, s);
 }
 
