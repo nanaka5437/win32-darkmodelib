@@ -2429,6 +2429,45 @@ static void renderComboBoxEdit(
 }
 
 /**
+ * @brief Gets the item state for the selection field of an owner drawn combo box.
+ *
+ * Uses the same flags as the system does for `WM_DRAWITEM`.
+ *
+ * @param[in]   hWnd        Handle to the combo box control.
+ * @param[in]   isDisabled  Whether the combo box is disabled.
+ * @param[in]   isActive    Whether the combo box has focus and its list is not dropped down.
+ * @return UINT Combination of `ODS_*` flags.
+ *
+ * @see renderComboBoxList()
+ */
+[[nodiscard]] static UINT getComboBoxItemState(HWND hWnd, bool isDisabled, bool isActive) noexcept
+{
+	UINT itemState = ODS_COMBOBOXEDIT;
+
+	if (isDisabled)
+	{
+		itemState |= ODS_DISABLED;
+	}
+	else if (isActive)
+	{
+		itemState |= ODS_SELECTED | ODS_FOCUS;
+	}
+
+	const auto uiState = static_cast<DWORD>(::SendMessage(hWnd, WM_QUERYUISTATE, 0, 0));
+	if ((uiState & UISF_HIDEACCEL) == UISF_HIDEACCEL)
+	{
+		itemState |= ODS_NOACCEL;
+	}
+
+	if ((uiState & UISF_HIDEFOCUS) == UISF_HIDEFOCUS)
+	{
+		itemState |= ODS_NOFOCUSRECT;
+	}
+
+	return itemState;
+}
+
+/**
  * @brief Draws a combo box control with `CBS_DROPDOWNLIST` style.
  *
  * This function handles owner-drawn drawing of a combo box, adapting its
@@ -2492,6 +2531,10 @@ static void renderComboBoxList(
 	// erase background on item change
 	::FillRect(hdc, &rcClient, hBrush);
 
+	const bool hasFocus = ::GetFocus() == hWnd;
+	const bool isActive = !isDisabled && hasFocus && ::SendMessage(hWnd, CB_GETDROPPEDSTATE, 0, 0) == FALSE;
+	bool drawFocus = isActive;
+
 	if (const auto index = static_cast<int>(::SendMessage(hWnd, CB_GETCURSEL, 0, 0));
 		index != CB_ERR)
 	{
@@ -2506,7 +2549,7 @@ static void renderComboBoxList(
 				, static_cast<UINT>(id)
 				, static_cast<UINT>(index)
 				, ODA_DRAWENTIRE
-				, ODS_DEFAULT
+				, getComboBoxItemState(hWnd, isDisabled, isActive)
 				, hWnd
 				, hdc
 				, cbi.rcItem
@@ -2515,6 +2558,7 @@ static void renderComboBoxList(
 
 			::SetTextColor(hdc, clrText);
 			::SendMessage(::GetParent(hWnd), WM_DRAWITEM, static_cast<WPARAM>(id), reinterpret_cast<LPARAM>(&dis));
+			drawFocus = false; // parent draws focus rectangle based on item state
 		}
 		else
 		{
@@ -2544,8 +2588,7 @@ static void renderComboBoxList(
 		}
 	}
 
-	const bool hasFocus = ::GetFocus() == hWnd;
-	if (!isDisabled && hasFocus && ::SendMessage(hWnd, CB_GETDROPPEDSTATE, 0, 0) == FALSE)
+	if (drawFocus)
 	{
 		::DrawFocusRect(hdc, &cbi.rcItem);
 	}
