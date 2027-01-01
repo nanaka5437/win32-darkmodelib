@@ -790,6 +790,12 @@ void dmlib::initDarkModeEx([[maybe_unused]] const wchar_t* iniName)
 {
 	if (!g_dmCfg.m_isInit)
 	{
+		// Library is re-initialized when system changes mode, the selected follow system mode must be kept.
+		const bool isFollowingSystem = g_dmCfg.m_isInitExperimental && dmlib::isWindowsModeEnabled();
+		static constexpr UINT followSystemLight = 2;
+		static constexpr UINT followSystemClassic = 4;
+		const UINT dmTypeFollow = (g_dmCfg.m_windowsMode == WinMode::classic) ? followSystemClassic : followSystemLight;
+
 		if (!g_dmCfg.m_isInitExperimental)
 		{
 			dmlib_win32api::InitDarkMode();
@@ -810,8 +816,21 @@ void dmlib::initDarkModeEx([[maybe_unused]] const wchar_t* iniName)
 			}
 		}
 		initOptions(g_dmCfg.m_iniName);
+
+		if (isFollowingSystem && !g_dmCfg.m_iniExist)
+		{
+			dmlib::setDarkModeConfigEx(dmTypeFollow);
+			dmlib::setDefaultColors(true);
+		}
 #else
-		dmlib::setDarkModeConfig();
+		if (isFollowingSystem)
+		{
+			dmlib::setDarkModeConfigEx(dmTypeFollow);
+		}
+		else
+		{
+			dmlib::setDarkModeConfig();
+		}
 		dmlib::setDefaultColors(true);
 #endif
 
