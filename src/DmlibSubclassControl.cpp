@@ -1257,7 +1257,7 @@ static void renderUpDown(
 		}
 
 		::DrawThemeBackground(hTheme, hdc, partIdPrev, iStateIDPrev, &rcPrev, nullptr);
-		::DrawThemeBackground(hTheme, hdc, partIdNext, iStateIDPrev, &rcNext, nullptr);
+		::DrawThemeBackground(hTheme, hdc, partIdNext, iStateIDNext, &rcNext, nullptr);
 		return;
 	}
 
