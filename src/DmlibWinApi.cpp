@@ -248,6 +248,7 @@ bool dmlib_win32api::IsColorSchemeChangeMessage(UINT uMsg, LPARAM lParam) noexce
 	return false;
 }
 
+#ifndef _DARKMODELIB_WINDOW_ONLY
 static void AllowDarkModeForApp(bool allow) noexcept
 {
 	if (pfSetPreferredAppMode != nullptr)
@@ -269,6 +270,7 @@ static void FlushMenuThemes() noexcept
 		pfFlushMenuThemes();
 	}
 }
+#endif
 
 #if defined(_DARKMODELIB_ALLOW_OLD_OS) && (_DARKMODELIB_ALLOW_OLD_OS > 0)
 static constexpr DWORD g_win10Build = 17763;
@@ -453,8 +455,10 @@ void dmlib_win32api::SetDarkMode(bool useDark, [[maybe_unused]] bool applyScroll
 {
 	if (g_darkModeSupported)
 	{
+#ifndef _DARKMODELIB_WINDOW_ONLY
 		AllowDarkModeForApp(useDark);
 		FlushMenuThemes();
+#endif
 #if defined(_DARKMODELIB_USE_SCROLLBAR_FIX) && (_DARKMODELIB_USE_SCROLLBAR_FIX > 0)
 		if (applyScrollBarFix)
 		{
