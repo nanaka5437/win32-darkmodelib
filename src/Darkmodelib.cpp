@@ -3833,7 +3833,7 @@ void dmlib::setProgressBarClassicTheme(HWND hWnd)
 LRESULT dmlib::onCtlColor(HDC hdc)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		return FALSE;
 	}
@@ -3862,7 +3862,7 @@ LRESULT dmlib::onCtlColor(HDC hdc)
 LRESULT dmlib::onCtlColorCtrl(HDC hdc)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		return FALSE;
 	}
@@ -3892,7 +3892,7 @@ LRESULT dmlib::onCtlColorCtrl(HDC hdc)
 LRESULT dmlib::onCtlColorDlg(HDC hdc)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		return FALSE;
 	}
@@ -3918,7 +3918,7 @@ LRESULT dmlib::onCtlColorDlg(HDC hdc)
 LRESULT dmlib::onCtlColorError(HDC hdc)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		return FALSE;
 	}
@@ -3948,7 +3948,7 @@ LRESULT dmlib::onCtlColorError(HDC hdc)
 LRESULT dmlib::onCtlColorDlgStaticText(HDC hdc, bool isTextEnabled)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		::SetTextColor(hdc, ::GetSysColor(isTextEnabled ? COLOR_WINDOWTEXT : COLOR_GRAYTEXT));
 		return FALSE;
@@ -3978,7 +3978,7 @@ LRESULT dmlib::onCtlColorDlgStaticText(HDC hdc, bool isTextEnabled)
 LRESULT dmlib::onCtlColorDlgLinkText(HDC hdc, bool isTextEnabled)
 {
 #if defined(_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS) && (_DARKMODELIB_DLG_PROC_CTLCOLOR_RETURNS > 0)
-	if (!dmlib::_isEnabled())
+	if (!dmlib::isEnabled())
 	{
 		::SetTextColor(hdc, ::GetSysColor(isTextEnabled ? COLOR_HOTLIGHT : COLOR_GRAYTEXT));
 		return FALSE;
