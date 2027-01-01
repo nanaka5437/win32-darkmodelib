@@ -4510,7 +4510,16 @@ static TASKDIALOGCONFIG msgBoxParamToTaskDlgConfig(
 	tdc.cbSize = sizeof(TASKDIALOGCONFIG);
 	tdc.hwndParent = hWnd;
 	tdc.hInstance = nullptr;
-	tdc.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+	tdc.dwFlags = TDF_SIZE_TO_CONTENT;
+
+	// Same as message box, dialog without "Cancel" button cannot be cancelled,
+	// except dialog with only "OK" button, see @ref dmlib::darkMessageBoxW.
+	if (const UINT type = uType & MB_TYPEMASK;
+		type != MB_YESNO && type != MB_ABORTRETRYIGNORE)
+	{
+		tdc.dwFlags |= TDF_ALLOW_DIALOG_CANCELLATION;
+	}
+
 	// Unlike message box localized "Error" string, task dialog uses filename if title is nullptr.
 	// Maintainer will need to provide localization themself.
 	tdc.pszWindowTitle = lpCaption != nullptr ? lpCaption : L"Error";
@@ -4704,6 +4713,12 @@ int dmlib::darkMessageBoxW(
 	if (dmlib::darkTaskDialogIndirect(&tdc, &btnPressed, nullptr, nullptr) != S_OK)
 	{
 		return ::MessageBoxW(hWnd, lpText, lpCaption, uType);
+	}
+
+	// Message box with only "OK" button returns `IDOK` also when it is closed without pressing the button.
+	if ((uType & MB_TYPEMASK) == MB_OK && btnPressed == IDCANCEL)
+	{
+		return IDOK;
 	}
 	return btnPressed;
 }
