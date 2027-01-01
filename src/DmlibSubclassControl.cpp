@@ -773,6 +773,7 @@ static void paintGroupbox(HWND hWnd, HDC hdc, const dmlib_subclass::ButtonData& 
 
 	const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
 	const bool isCenter = (nStyle & BS_CENTER) == BS_CENTER;
+	const bool isRight = !isCenter && (nStyle & BS_RIGHT) == BS_RIGHT;
 
 	RECT rcClient{};
 	::GetClientRect(hWnd, &rcClient);
@@ -783,15 +784,29 @@ static void paintGroupbox(HWND hWnd, HDC hdc, const dmlib_subclass::ButtonData& 
 	RECT rcBackground{ rcClient };
 	if (!buffer.empty())
 	{
-		SIZE szText{};
-		::GetTextExtentPoint32W(hdc, buffer.c_str(), static_cast<int>(bufferLen), &szText);
+		// `::GetTextExtentPoint32W` would also count prefix characters ("&")
+		RECT rcExtent{};
+		::DrawText(hdc, buffer.c_str(), -1, &rcExtent, DT_CALCRECT | DT_LEFT | DT_SINGLELINE);
+		const LONG cxText = rcExtent.right - rcExtent.left;
+		const LONG cyText = rcExtent.bottom - rcExtent.top;
 
-		const int centerPosX = isCenter ? ((rcClient.right - rcClient.left - szText.cx) / 2) : 7;
+		static constexpr LONG margin = 7;
+		static constexpr LONG padding = 2;
 
-		rcBackground.top += szText.cy / 2;
-		rcText.left += centerPosX;
-		rcText.bottom = rcText.top + szText.cy;
-		rcText.right = rcText.left + szText.cx + 4;
+		LONG posX = margin;
+		if (isCenter)
+		{
+			posX = (rcClient.right - rcClient.left - cxText) / 2;
+		}
+		else if (isRight)
+		{
+			posX = rcClient.right - rcClient.left - cxText - padding - margin;
+		}
+
+		rcBackground.top += cyText / 2;
+		rcText.left += posX;
+		rcText.bottom = rcText.top + cyText;
+		rcText.right = rcText.left + cxText + (padding * 2);
 
 		::ExcludeClipRect(hdc, rcText.left, rcText.top, rcText.right, rcText.bottom);
 	}
