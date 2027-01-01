@@ -4054,6 +4054,68 @@ LRESULT dmlib::onCtlColorListbox(WPARAM wParam, LPARAM lParam)
 }
 
 /**
+ * @brief Handles `WM_COMMAND` message for Font and Color dialog boxes.
+ *
+ * Hooks are installed only for needed notifications to avoid side effects.
+ *
+ * @param[in]   hWnd    Handle to the dialog box.
+ * @param[in]   uMsg    Should be `WM_COMMAND` (forwarded to default subclass processing).
+ * @param[in]   wParam  Control identifier and notification code.
+ * @param[in]   lParam  Message parameter (forwarded to default subclass processing).
+ * @return LRESULT Result of default subclass processing.
+ *
+ * @see ComDlgSubclass()
+ */
+static LRESULT onComDlgCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) noexcept
+{
+	const int id = LOWORD(wParam);
+	const int nCode = HIWORD(wParam);
+
+	if (nCode == EN_CHANGE
+		&& (id == COLOR_RED
+			|| id == COLOR_GREEN
+			|| id == COLOR_BLUE))
+	{
+		if (const auto autoHook = dmlib_hook::AutoHook<dmlib_hook::ClrGetSysColorBrush>();
+			autoHook)
+		{
+			return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+		}
+	}
+
+	if (nCode == EN_CHANGE && id == COLOR_LUM)
+	{
+		const auto retVal = ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+
+		RECT rcClient{};
+		::GetClientRect(hWnd, &rcClient);
+
+		RECT rcLum{};
+		::GetWindowRect(::GetDlgItem(hWnd, COLOR_LUMSCROLL), &rcLum);
+		::MapWindowPoints(nullptr, hWnd, reinterpret_cast<POINT*>(&rcLum), 2);
+
+		const LONG gap = rcLum.top - rcClient.top;
+		::InflateRect(&rcLum, 0, gap);
+		rcLum.left = rcLum.right;
+		rcLum.right = rcClient.right;
+
+		::RedrawWindow(hWnd, &rcLum, nullptr, RDW_INVALIDATE);
+		return retVal;
+	}
+
+	if (id == IDOK && nCode == BN_CLICKED) // for Font dialog box message boxes
+	{
+		if (const auto autoHook = dmlib_hook::AutoHook<dmlib_hook::FontMB>();
+			autoHook)
+		{
+			return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+		}
+	}
+
+	return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
+/**
  * @brief Window subclass procedure for customizing Font and Color dialog boxes.
  *
  * Hooks are installed only in needed messages to avoid side effects.
@@ -4119,55 +4181,9 @@ static LRESULT CALLBACK ComDlgSubclass(
 			break;
 		}
 
-		case WM_COMMAND: // for Color dialog box luminosity slide control
+		case WM_COMMAND: // for Color dialog box luminosity slide control and for Font dialog box message boxes
 		{
-			const int id = LOWORD(wParam);
-			const int nCode = HIWORD(wParam);
-
-			if (nCode == EN_CHANGE
-				&& (id == COLOR_RED
-					|| id == COLOR_GREEN
-					|| id == COLOR_BLUE))
-			{
-				if (const auto autoHook = dmlib_hook::AutoHook<dmlib_hook::ClrGetSysColorBrush>();
-					autoHook)
-				{
-					return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
-				}
-				break;
-			}
-
-			if (nCode == EN_CHANGE && id == COLOR_LUM)
-			{
-				const auto retVal = ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
-
-				RECT rcClient{};
-				::GetClientRect(hWnd, &rcClient);
-
-				RECT rcLum{};
-				::GetWindowRect(::GetDlgItem(hWnd, COLOR_LUMSCROLL), &rcLum);
-				::MapWindowPoints(nullptr, hWnd, reinterpret_cast<POINT*>(&rcLum), 2);
-
-				const LONG gap = rcLum.top - rcClient.top;
-				::InflateRect(&rcLum, 0, gap);
-				rcLum.left = rcLum.right;
-				rcLum.right = rcClient.right;
-
-				::RedrawWindow(hWnd, &rcLum, nullptr, RDW_INVALIDATE);
-				return retVal;
-			}
-
-			if (id == IDOK && nCode == BN_CLICKED) // for Font dialog box message boxes
-			{
-				if (const auto autoHook = dmlib_hook::AutoHook<dmlib_hook::FontMB>();
-					autoHook)
-				{
-					return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
-				}
-				break;
-			}
-
-			break;
+			return onComDlgCommand(hWnd, uMsg, wParam, lParam);
 		}
 
 		default:
