@@ -1037,12 +1037,14 @@ void dmlib::updateCommonDlgsBrushes()
  * @brief Makes scroll bars on the specified window and all its children consistent.
  *
  * @note Currently not widely used by default.
+ *       Has effect only if `_DARKMODELIB_USE_SCROLLBAR_FIX` is defined with value larger than '1',
+ *       with value '1' the fix is already applied to all scroll bars.
  *
  * @param[in] hWnd Handle to the parent window.
  */
 void dmlib::enableDarkScrollBarForWindowAndChildren([[maybe_unused]] HWND hWnd)
 {
-#if defined(_DARKMODELIB_USE_SCROLLBAR_FIX) && (_DARKMODELIB_USE_SCROLLBAR_FIX > 0)
+#if defined(_DARKMODELIB_USE_SCROLLBAR_FIX) && (_DARKMODELIB_USE_SCROLLBAR_FIX > 1)
 	dmlib_hook::enableDarkScrollBarForWindowAndChildren(hWnd);
 #endif
 }

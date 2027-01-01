@@ -50,8 +50,10 @@ namespace dmlib_hook
 
 #if defined(_DARKMODELIB_USE_SCROLLBAR_FIX) && (_DARKMODELIB_USE_SCROLLBAR_FIX > 0)
 	bool loadOpenNcThemeData(const HMODULE& hUxtheme) noexcept;
+#if (_DARKMODELIB_USE_SCROLLBAR_FIX > 1)
 	/// Makes scroll bars on the specified window and all its children consistent.
 	void enableDarkScrollBarForWindowAndChildren(HWND hWnd);
+#endif
 	void fixDarkScrollBar();
 #endif
 
