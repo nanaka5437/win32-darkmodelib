@@ -73,6 +73,7 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
 		return false;
 	}
 
+	// Restores selected GDI objects and colors on each return
 	const struct DCState
 	{
 		HDC m_hdc = nullptr;
@@ -178,9 +179,11 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
 		return false;
 	}
 
+	// Glyph is a square in the middle of the rectangle
 	const int x = rect.left + ((width - side) / 2);
 	const int y = rect.top + ((height - side) / 2);
 
+	// Space between the outline and the inner mark
 	const auto inset = std::max<int>(3, side / 4);
 
 	::SetDCBrushColor(hdc, color);
@@ -203,7 +206,7 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
 	{
 		::Rectangle(hdc, x, y, x + side, y + side);
 
-		if (mixed)
+		if (mixed) // horizontal dash
 		{
 			const auto dashWidth = std::max<int>(1, side - (2 * inset));
 			const auto dashHeight = std::max<int>(1, dashWidth / 4);
@@ -212,7 +215,7 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
 			::SelectObject(hdc, ::GetStockObject(DC_BRUSH));
 			::Rectangle(hdc, x + inset, dashTop, x + inset + dashWidth, dashTop + dashHeight);
 		}
-		else if (checked)
+		else if (checked) // cross
 		{
 			const int sideHalf = (side / 2);
 
@@ -1511,6 +1514,7 @@ LRESULT CALLBACK dmlib_subclass::UpDownSubclass(
 				break;
 			}
 
+			// Do not erase to avoid flickering, background is painted in `WM_PAINT`
 			if (!dmlib_paint::isAnimationEnabled()
 				&& reinterpret_cast<HDC>(wParam) != hMemDC)
 			{
@@ -1533,6 +1537,7 @@ LRESULT CALLBACK dmlib_subclass::UpDownSubclass(
 		case WM_DPICHANGED_AFTERPARENT:
 		{
 			pUpDownData->updateRect(hWnd);
+			// Theme is opened again on next use
 			themeData.closeTheme();
 			return 0;
 		}
@@ -1560,6 +1565,7 @@ LRESULT CALLBACK dmlib_subclass::UpDownSubclass(
 				break;
 			}
 
+			// Cursor was over the next button on last paint, now it can be over the previous one
 			if (pUpDownData->m_wasHotNext)
 			{
 				pUpDownData->m_wasHotNext = false;
@@ -1873,6 +1879,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	const auto iSelTab = TabCtrl_GetCurSel(hWnd);
 	const auto nTabs = TabCtrl_GetItemCount(hWnd);
 
+	// Content frame starts under the selected tab, with button style under the last one
 	int iTab = iSelTab;
 
 	const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
@@ -1885,6 +1892,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	RECT rcSelTab{};
 	TabCtrl_GetItemRect(hWnd, iTab, &rcSelTab);
 
+	// Keep the current clip region to restore it later, `nullptr` if there is none
 	auto holdClip = ::CreateRectRgn(0, 0, 0, 0);
 	if (::GetClipRgn(hdc, holdClip) != 1)
 	{
@@ -1892,6 +1900,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 		holdClip = nullptr;
 	}
 
+	// Do not paint the content frame over the tab
 	::ExcludeClipRect(hdc, rcSelTab.left, rcSelTab.top, rcSelTab.right, rcSelTab.bottom);
 	rcSelTab.bottom -= 1;
 
@@ -1932,7 +1941,7 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 			continue; // Skip to the next iteration when there is no intersection
 		}
 
-		if (isOwnerDraw)
+		if (isOwnerDraw) // parent draws the tab
 		{
 			const bool isSelected = (iSelTab == i);
 			const bool isFocused = hasFocus && (iFocusTab == i);
@@ -2247,6 +2256,7 @@ LRESULT CALLBACK dmlib_subclass::CustomBorderSubclass(
 				break;
 			}
 
+			// Default painting is needed for scroll bars
 			::DefSubclassProc(hWnd, uMsg, wParam, lParam);
 
 			ncPaintCustomBorder(hWnd, *pBorderMetricsData);
@@ -2261,6 +2271,7 @@ LRESULT CALLBACK dmlib_subclass::CustomBorderSubclass(
 				break;
 			}
 
+			// Make room for the custom border
 			auto* lpRect = reinterpret_cast<LPRECT>(lParam);
 			::InflateRect(lpRect, -(pBorderMetricsData->m_xEdge), -(pBorderMetricsData->m_yEdge));
 
@@ -2281,6 +2292,7 @@ LRESULT CALLBACK dmlib_subclass::CustomBorderSubclass(
 				break;
 			}
 
+			// Hot state does not change the border of a focused control
 			if (::GetFocus() == hWnd)
 			{
 				break;
@@ -2288,7 +2300,7 @@ LRESULT CALLBACK dmlib_subclass::CustomBorderSubclass(
 
 			TRACKMOUSEEVENT tme{};
 			tme.cbSize = sizeof(TRACKMOUSEEVENT);
-			tme.dwFlags = TME_LEAVE;
+			tme.dwFlags = TME_LEAVE; // to get `WM_MOUSELEAVE`
 			tme.hwndTrack = hWnd;
 			tme.dwHoverTime = HOVER_DEFAULT;
 			::TrackMouseEvent(&tme);
@@ -3441,6 +3453,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 				break;
 			}
 
+			// Do not erase to avoid flickering, background is painted in `WM_PAINT`
 			if (reinterpret_cast<HDC>(wParam) != hMemDC)
 			{
 				return FALSE;
@@ -3474,6 +3487,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 
 		case WM_DPICHANGED_AFTERPARENT:
 		{
+			// Theme is opened again on next use
 			themeData.closeTheme();
 			return 0;
 		}
@@ -3486,6 +3500,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 
 		case WM_LBUTTONDOWN:
 		{
+			// Items have hot and pressed state only with `HDS_BUTTONS` style
 			if (!pHeaderData->m_hasBtnStyle)
 			{
 				break;
@@ -3508,6 +3523,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 
 		case WM_MOUSEMOVE:
 		{
+			// Cursor position is not updated while an item is pressed
 			if (!pHeaderData->m_hasBtnStyle || pHeaderData->m_isPressed)
 			{
 				break;
@@ -3518,7 +3534,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 			if (!pHeaderData->m_isHot)
 			{
 				tme.cbSize = sizeof(TRACKMOUSEEVENT);
-				tme.dwFlags = TME_LEAVE;
+				tme.dwFlags = TME_LEAVE; // to get `WM_MOUSELEAVE`
 				tme.hwndTrack = hWnd;
 
 				::TrackMouseEvent(&tme);
@@ -3542,6 +3558,7 @@ LRESULT CALLBACK dmlib_subclass::HeaderSubclass(
 
 			const auto retVal = ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
 
+			// Move the saved cursor position outside of all items
 			pHeaderData->m_isHot = false;
 			pHeaderData->m_pt.x = LONG_MIN;
 			pHeaderData->m_pt.y = LONG_MIN;
