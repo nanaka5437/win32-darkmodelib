@@ -140,6 +140,40 @@ struct HookData
 
 		return nullptr;
 	}
+
+	/**
+	 * @brief Ensures that the thunk holds the address of the original function.
+	 *
+	 * Until the first call, a delay load thunk points to a stub inside the hooked module.
+	 * The stub returns the current thunk value once the thunk was changed, so keeping it
+	 * as the original function would make the hook call itself endlessly.
+	 *
+	 * @param[in]       hMod    Module that owns the thunk.
+	 * @param[in,out]   addr    Thunk to check and resolve.
+	 * @return `true` if the thunk holds the original function.
+	 */
+	[[nodiscard]] bool resolveThunk(HMODULE hMod, IMAGE_THUNK_DATA* addr) const noexcept
+	{
+		HMODULE hOwner = nullptr;
+		static constexpr DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+		if (::GetModuleHandleExW(flags, reinterpret_cast<LPCWSTR>(addr->u1.Function), &hOwner) == FALSE || hOwner != hMod)
+		{
+			return true;
+		}
+
+		const HMODULE hFrom = ::GetModuleHandleA(m_fromDll);
+		if (hFrom == nullptr)
+		{
+			return false;
+		}
+
+		T trueFn = nullptr;
+		const bool isResolved = (m_ord != 0)
+			? dmlib_module::LoadFn(hFrom, trueFn, m_ord)
+			: dmlib_module::LoadFn(hFrom, trueFn, m_fnName);
+
+		return isResolved && ReplaceFunction<T>(addr, trueFn) != nullptr;
+	}
 };
 
 template <typename T, typename... InitArgs>
@@ -157,7 +191,7 @@ static auto HookFunction(HookData<T>& hookData, const wchar_t* hookedDll, T newF
 		hookData.init(fromDll, std::forward<InitArgs>(args)...);
 
 		auto* addr = hookData.findAddr(hookedMod.get());
-		if (addr != nullptr)
+		if (addr != nullptr && hookData.resolveThunk(hookedMod.get(), addr))
 		{
 			hookData.m_trueFn = ReplaceFunction<T>(addr, newFn);
 		}
