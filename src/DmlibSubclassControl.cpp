@@ -1695,36 +1695,67 @@ static void paintTab(HWND hWnd, HDC hdc, const RECT& rect) noexcept
 	::SetBkMode(hdc, TRANSPARENT);
 
 	const bool isOwnerDraw = (nStyle & TCS_OWNERDRAWFIXED) != 0;
+	const auto ctlId = isOwnerDraw ? static_cast<UINT>(::GetDlgCtrlID(hWnd)) : 0U;
+	const HWND hParent = isOwnerDraw ? ::GetParent(hWnd) : nullptr;
+	const bool isDisabled = (nStyle & WS_DISABLED) != 0;
+	const bool hasFocus = isOwnerDraw && (::GetFocus() == hWnd);
+	const int iFocusTab = hasFocus ? TabCtrl_GetCurFocus(hWnd) : -1;
+	const bool hideFocus = hasFocus
+		&& ((static_cast<DWORD>(::SendMessage(hWnd, WM_QUERYUISTATE, 0, 0)) & UISF_HIDEFOCUS) == UISF_HIDEFOCUS);
 
 	for (int i = 0; i < nTabs; ++i)
 	{
 		RECT rcItem{};
 		TabCtrl_GetItemRect(hWnd, i, &rcItem);
 
+		if (RECT rcIntersect{};
+			::IntersectRect(&rcIntersect, &rect, &rcItem) == FALSE)
+		{
+			continue; // Skip to the next iteration when there is no intersection
+		}
+
 		if (isOwnerDraw)
 		{
-			const auto ctlId = static_cast<UINT>(::GetDlgCtrlID(hWnd));
+			TCITEMW tci{};
+			tci.mask = TCIF_PARAM;
+			TabCtrl_GetItem(hWnd, i, &tci);
+
+			UINT itemState = 0;
+			if (iSelTab == i)
+			{
+				itemState |= ODS_SELECTED;
+			}
+			if (hasFocus && iFocusTab == i)
+			{
+				itemState |= ODS_FOCUS;
+				if (hideFocus)
+				{
+					itemState |= ODS_NOFOCUSRECT;
+				}
+			}
+			if (isDisabled)
+			{
+				itemState |= ODS_DISABLED;
+			}
+
 			const DRAWITEMSTRUCT dis{
 				ODT_TAB
 				, ctlId
 				, static_cast<UINT>(i)
 				, ODA_DRAWENTIRE
-				, static_cast<UINT>((iSelTab == i) ? ODS_SELECTED : ODS_DEFAULT)
+				, itemState
 				, hWnd
 				, hdc
 				, rcItem
-				, 0
+				, static_cast<ULONG_PTR>(tci.lParam)
 			};
 
-			::SetTextColor(hdc, (iSelTab == i) ? dmlib::getTextColor() : dmlib::getDarkerTextColor());
-			::SendMessage(::GetParent(hWnd), WM_DRAWITEM, ctlId, reinterpret_cast<LPARAM>(&dis));
+			const COLORREF clrText = isDisabled
+				? dmlib::getDisabledTextColor()
+				: ((iSelTab == i) ? dmlib::getTextColor() : dmlib::getDarkerTextColor());
+			::SetTextColor(hdc, clrText);
+			::SendMessage(hParent, WM_DRAWITEM, ctlId, reinterpret_cast<LPARAM>(&dis));
 			continue;
-		}
-
-		if (RECT rcIntersect{};
-			::IntersectRect(&rcIntersect, &rect, &rcItem) == FALSE)
-		{
-			continue; // Skip to the next iteration when there is no intersection
 		}
 
 		const RECT rcTmp{ rcItem.left - 2, rcItem.top, rcItem.right + 1, rcItem.bottom };
