@@ -243,6 +243,7 @@ static bool drawCheckRadioGlyph(HDC hdc, int iPartId, int iStateId, const RECT& 
  *
  * - Retrieves themed or fallback font for consistent appearance.
  * - Handles alignment, word wrapping, and prefix visibility per style flags.
+ * - Places glyph on the right side for `BS_LEFTTEXT` and `WS_EX_RIGHT`.
  * - Draws themed background and glyph using `DrawThemeBackground`.
  * - Uses themed text drawing and applies focus cue when needed.
  *
@@ -284,12 +285,14 @@ static void renderButton(
 	// Style part
 
 	const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
+	const bool isExRight = (::GetWindowLongPtr(hWnd, GWL_EXSTYLE) & WS_EX_RIGHT) == WS_EX_RIGHT;
 	const bool isMultiline = (nStyle & BS_MULTILINE) == BS_MULTILINE;
-	const bool isTop = (nStyle & BS_TOP) == BS_TOP;
-	const bool isBottom = (nStyle & BS_BOTTOM) == BS_BOTTOM;
 	const bool isCenter = (nStyle & BS_CENTER) == BS_CENTER;
-	const bool isRight = (nStyle & BS_RIGHT) == BS_RIGHT;
-	const bool isVCenter = (nStyle & BS_VCENTER) == BS_VCENTER;
+	const bool isRight = !isCenter && (isExRight || (nStyle & BS_RIGHT) == BS_RIGHT);
+	const bool isBoxRight = isExRight || (nStyle & BS_LEFTTEXT) == BS_LEFTTEXT;
+	// `BS_VCENTER` is combination of `BS_TOP` and `BS_BOTTOM`, also it is default if none is used
+	const bool isTop = (nStyle & BS_VCENTER) == BS_TOP;
+	const bool isBottom = (nStyle & BS_VCENTER) == BS_BOTTOM;
 
 	DWORD dtFlags = DT_LEFT;
 	if (isMultiline)
@@ -308,15 +311,6 @@ static void renderButton(
 	else if (isRight)
 	{
 		dtFlags |= DT_RIGHT;
-	}
-
-	if (isVCenter || (!isMultiline && !isBottom && !isTop))
-	{
-		dtFlags |= DT_VCENTER;
-	}
-	else if (isBottom)
-	{
-		dtFlags |= DT_BOTTOM;
 	}
 
 	const auto uiState = static_cast<DWORD>(::SendMessage(hWnd, WM_QUERYUISTATE, 0, 0));
@@ -342,14 +336,50 @@ static void renderButton(
 	RECT rcText{};
 	::GetThemeBackgroundContentRect(hTheme, hdc, iPartId, iStateId, &rcClient, &rcText);
 
-	RECT rcBackground{ rcClient };
-	if (!isMultiline)
+	// offset from the top for item with specified height
+	auto getOffsetY = [&](LONG cyItem) noexcept -> LONG
 	{
-		rcBackground.top += (rcText.bottom - rcText.top - szBox.cy) / 2;
-	}
+		if (isTop)
+		{
+			return 0;
+		}
+		const LONG cySpace = rcText.bottom - rcText.top - cyItem;
+		return isBottom ? cySpace : (cySpace / 2);
+	};
+
+	RECT rcBackground{ rcClient };
+	rcBackground.top += getOffsetY(szBox.cy);
 	rcBackground.bottom = rcBackground.top + szBox.cy;
-	rcBackground.right = rcBackground.left + szBox.cx;
-	rcText.left = rcBackground.right + 3;
+
+	static constexpr LONG gap = 3; // between box and text
+	if (isBoxRight)
+	{
+		rcBackground.left = rcBackground.right - szBox.cx;
+		rcText.right = rcBackground.left - gap;
+	}
+	else
+	{
+		rcBackground.right = rcBackground.left + szBox.cx;
+		rcText.left = rcBackground.right + gap;
+	}
+
+	// Vertical alignment flags for text have no effect with multiline text,
+	// so text is always drawn from the top of its rectangle.
+	// Alignment flags must not be used to get text size.
+	DTTOPTS dttoCalc{};
+	dttoCalc.dwSize = sizeof(DTTOPTS);
+	dttoCalc.dwFlags = DTT_CALCRECT;
+
+	RECT rcCalc{ rcText };
+	const DWORD dtCalcFlags = (dtFlags & ~static_cast<DWORD>(DT_CENTER | DT_RIGHT)) | DT_CALCRECT;
+	::DrawThemeTextEx(hTheme, hdc, iPartId, iStateId, buffer.c_str(), -1, dtCalcFlags, &rcCalc, &dttoCalc);
+	const SIZE szText{ rcCalc.right - rcCalc.left, rcCalc.bottom - rcCalc.top };
+
+	if (const LONG offsetTextY = getOffsetY(szText.cy);
+		!isMultiline || offsetTextY > 0) // first line of multiline text must be always visible
+	{
+		rcText.top += offsetTextY;
+	}
 
 	::DrawThemeParentBackground(hWnd, hdc, &rcClient);
 
@@ -370,9 +400,16 @@ static void renderButton(
 	const auto nState = static_cast<DWORD>(::SendMessage(hWnd, BM_GETSTATE, 0, 0));
 	if (((nState & BST_FOCUS) == BST_FOCUS) && ((uiState & UISF_HIDEFOCUS) != UISF_HIDEFOCUS))
 	{
-		dtto.dwFlags |= DTT_CALCRECT;
-		::DrawThemeTextEx(hTheme, hdc, iPartId, iStateId, buffer.c_str(), -1, dtFlags | DT_CALCRECT, &rcText, &dtto);
-		const RECT rcFocus{ rcText.left - 1, rcText.top, rcText.right + 1, rcText.bottom + 1 };
+		LONG textLeft = rcText.left;
+		if (isCenter)
+		{
+			textLeft += (rcText.right - rcText.left - szText.cx) / 2;
+		}
+		else if (isRight)
+		{
+			textLeft = rcText.right - szText.cx;
+		}
+		const RECT rcFocus{ textLeft - 1, rcText.top, textLeft + szText.cx + 1, rcText.top + szText.cy + 1 };
 		::DrawFocusRect(hdc, &rcFocus);
 	}
 }
