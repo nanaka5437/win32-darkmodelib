@@ -1199,12 +1199,25 @@ static void setBtnCtrlSubclassAndTheme(HWND hWnd, DarkModeParams p) noexcept
 
 		case BS_PUSHBUTTON:
 		case BS_DEFPUSHBUTTON:
+		{
+			if (p.m_theme)
+			{
+				::SetWindowTheme(hWnd, p.m_themeClassName, nullptr);
+			}
+			break;
+		}
+
 		case BS_SPLITBUTTON:
 		case BS_DEFSPLITBUTTON:
 		{
 			if (p.m_theme)
 			{
 				::SetWindowTheme(hWnd, p.m_themeClassName, nullptr);
+			}
+
+			if (p.m_subclass)
+			{
+				dmlib_subclass::SetSubclass<dmlib_subclass::SplitButtonData>(hWnd, dmlib_subclass::SplitButtonSubclass, dmlib_subclass::SubclassID::splitButton);
 			}
 			break;
 		}
@@ -4163,6 +4176,15 @@ static LRESULT CALLBACK ComDlgSubclass(
 			break;
 		}
 
+		case WM_LBUTTONDOWN: // for Color dialog box, frame of the previously selected color is erased directly in these messages
+		case WM_LBUTTONDBLCLK:
+		case WM_KEYDOWN:
+		case WM_CHAR:
+		{
+			const auto ahFontSysColor = dmlib_hook::AutoHook<dmlib_hook::FontGetSysColor>();
+			return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+		}
+
 		case WM_PAINT: // for Font dialog box preview background (control has id stc5 (0x444)) and for Color dialog box luminosity slide control
 		{
 			const auto ahFontSysColor = dmlib_hook::AutoHook<dmlib_hook::FontGetSysColor>();
@@ -4241,6 +4263,7 @@ static LRESULT CALLBACK ChooseColorSubclass(
 	if (uMsg == WM_NCDESTROY)
 	{
 		::RemoveWindowSubclass(hWnd, ChooseColorSubclass, uIdSubclass);
+		dmlib_hook::FontGetSysColor::unhook();
 		dmlib_hook::ClrGetSysColorBrush::unhook();
 	}
 	
@@ -4263,6 +4286,7 @@ static UINT_PTR CALLBACK ChooseColorHookDlgProc(
 	{
 		dmlib::setDarkWndSafe(hWnd);
 
+		dmlib_hook::FontGetSysColor::hook();
 		dmlib_hook::ClrGetSysColorBrush::hook();
 		dmlib_subclass::SetSubclass(hWnd, ChooseColorSubclass, dmlib_subclass::SubclassID::comDlg);
 		return TRUE;

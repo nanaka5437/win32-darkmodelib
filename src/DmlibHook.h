@@ -81,9 +81,9 @@ namespace dmlib_hook
 
 	struct FontGetSysColor
 	{
-		/// Hooks `::GetSysColor` to support runtime customization for ChooseFont dialog.
+		/// Hooks `::GetSysColor` to support runtime customization for ChooseFont and ChooseColor dialogs.
 		static bool hook() noexcept;
-		/// Unhooks `::GetSysColor` overrides for ChooseFont dialog.
+		/// Unhooks `::GetSysColor` overrides for ChooseFont and ChooseColor dialogs.
 		static size_t unhook(bool forceDetach = false) noexcept;
 	};
 
