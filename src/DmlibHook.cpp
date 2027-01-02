@@ -657,7 +657,8 @@ extern "C"
  * - `COLOR_WINDOWTEXT`: Text color of ComboBox lists and luminosity slide control.
  * - `COLOR_HIGHLIGHT`: Highlighted background of ComboBox lists.
  * - `COLOR_HIGHLIGHTTEXT`: Highlighted text color of ComboBox lists.
- * - `COLOR_3DFACE`: Background color of font preview.
+ * - `COLOR_3DFACE`: Background color of font preview and color used to erase
+ *   frame of the previously selected color in ChooseColor dialog.
  *
  * @return DWORD color value.
  */
@@ -787,7 +788,7 @@ extern "C"
 } // extern "C"
 
 /**
-* @brief Hooks `::GetSysColor` to support runtime customization for ChooseFont dialog.
+* @brief Hooks `::GetSysColor` to support runtime customization for ChooseFont and ChooseColor dialogs.
 *
 * @return `true` if the hook was installed successfully.
 */
@@ -804,7 +805,7 @@ bool dmlib_hook::FontGetSysColor::hook() noexcept
 }
 
 /**
-* @brief Unhooks `::GetSysColor` overrides for ChooseFont dialog.
+* @brief Unhooks `::GetSysColor` overrides for ChooseFont and ChooseColor dialogs.
 *
 * This function is safe to call even if no color hook is currently installed.
 * It ensures that system colors return to normal without requiring
