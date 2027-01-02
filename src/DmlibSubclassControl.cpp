@@ -4056,8 +4056,9 @@ LRESULT CALLBACK dmlib_subclass::ProgressBarSubclass(
  * @brief Window subclass procedure for better disabled state appearence for static control with text.
  *
  * The system draws disabled text embossed, with a light offset shadow that is visible on a dark background.
- * To avoid it, `WS_DISABLED` is cleared while the control draws itself, so the text is laid out
+ * To avoid it, in dark mode `WS_DISABLED` is cleared while the control draws itself, so the text is laid out
  * by the system as usual, but with the color set via `WM_CTLCOLORSTATIC`.
+ * In light and classic mode the control keeps the standard disabled appearance.
  *
  * Handles:
  * - `WM_ENABLE` to store the enabled state used for the text color, and to redraw the control.
@@ -4108,7 +4109,10 @@ LRESULT CALLBACK dmlib_subclass::StaticTextSubclass(
 			pStaticTextData->m_isEnabled = (wParam == TRUE);
 
 			const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
-			if (!pStaticTextData->m_isEnabled)
+			const bool hideDisabledStyle = !pStaticTextData->m_isEnabled
+				&& dmlib::isEnabled()
+				&& dmlib::isThemeDark();
+			if (hideDisabledStyle)
 			{
 				::SetWindowLongPtr(hWnd, GWL_STYLE, nStyle & ~WS_DISABLED);
 			}
@@ -4116,9 +4120,10 @@ LRESULT CALLBACK dmlib_subclass::StaticTextSubclass(
 			RECT rcClient{};
 			::GetClientRect(hWnd, &rcClient);
 			::MapWindowPoints(hWnd, ::GetParent(hWnd), reinterpret_cast<LPPOINT>(&rcClient), 2);
-			::RedrawWindow(::GetParent(hWnd), &rcClient, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+			// RDW_ALLCHILDREN is needed if the parent has WS_CLIPCHILDREN, otherwise the control is not redrawn.
+			::RedrawWindow(::GetParent(hWnd), &rcClient, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 
-			if (!pStaticTextData->m_isEnabled)
+			if (hideDisabledStyle)
 			{
 				::SetWindowLongPtr(hWnd, GWL_STYLE, nStyle | WS_DISABLED);
 			}
