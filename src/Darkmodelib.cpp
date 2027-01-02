@@ -1920,13 +1920,14 @@ static void setProgressBarCtrlSubclass(HWND hWnd, DarkModeParams p) noexcept
  *
  * Retrieves the static control enabled state information and passes it to the subclass data
  * (`StaticTextData`) to handle visual glitch with static text in disabled state
- * via handling `WM_ENABLE` message.
+ * via handling `WM_ENABLE` message, and in dark mode also messages that draw the text.
  *
  * @param[in] hWnd Handle to the static control.
  *
  * @note
  * - Uses `IsWindowEnabled` to determine the current enabled state.
- * - Works only if `WM_ENABLE` message is sent.
+ * - The control can be disabled before or after applying the subclass.
+ * - Color for enabled state is restored only if `WM_ENABLE` message is sent.
  *
  * @see dmlib_subclass::StaticTextSubclass()
  * @see dmlib::removeStaticTextCtrlSubclass()

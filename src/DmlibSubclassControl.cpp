@@ -4024,7 +4024,48 @@ LRESULT CALLBACK dmlib_subclass::ProgressBarSubclass(
 }
 
 /**
+ * @brief Checks if the system draws the text of a static control embossed when it is disabled.
+ *
+ * Icon, bitmap, owner drawn, and frame types have no such text, and `SS_SIMPLE` text is never embossed.
+ *
+ * @param[in] nStyle Window style of the static control.
+ * @return `true` if the control has one of the affected text types.
+ *
+ * @see dmlib_subclass::StaticTextSubclass()
+ */
+[[nodiscard]] static bool hasEmbossedDisabledText(LONG_PTR nStyle) noexcept
+{
+	switch (nStyle & SS_TYPEMASK)
+	{
+		case SS_LEFT:
+		case SS_CENTER:
+		case SS_RIGHT:
+		case SS_LEFTNOWORDWRAP:
+		{
+			return true;
+		}
+
+		default:
+		{
+			return false;
+		}
+	}
+}
+
+/**
  * @brief Window subclass procedure for better disabled state appearence for static control with text.
+ *
+ * The system draws disabled text embossed, with a light offset shadow that is visible on a dark background.
+ * To avoid it, `WS_DISABLED` is cleared while the control draws itself, so the text is laid out
+ * by the system as usual, but with the color set via `WM_CTLCOLORSTATIC`.
+ *
+ * Handles:
+ * - `WM_ENABLE` to store the enabled state used for the text color, and to redraw the control.
+ * - `WM_PAINT` and `WM_PRINTCLIENT` to draw the disabled text in dark mode.
+ * - `WM_SETTEXT` and `WM_UPDATEUISTATE` for the same reason, the system can draw the text
+ *   directly while handling them, without `WM_PAINT`.
+ *
+ * Cleans up subclass on `WM_NCDESTROY`
  *
  * @param[in]   hWnd        Window handle being subclassed.
  * @param[in]   uMsg        Message identifier.
@@ -4034,6 +4075,10 @@ LRESULT CALLBACK dmlib_subclass::ProgressBarSubclass(
  * @param[in]   dwRefData   StaticTextData instance.
  * @return LRESULT Result of message processing.
  *
+ * @note While the control is being drawn, `IsWindowEnabled` returns `TRUE` for it.
+ *
+ * @see hasEmbossedDisabledText()
+ * @see dmlib::onCtlColorDlgStaticText()
  * @see dmlib::setStaticTextCtrlSubclass()
  * @see dmlib::removeStaticTextCtrlSubclass()
  */
@@ -4079,6 +4124,28 @@ LRESULT CALLBACK dmlib_subclass::StaticTextSubclass(
 			}
 
 			return 0;
+		}
+
+		case WM_PRINTCLIENT:
+		case WM_PAINT:
+		case WM_SETTEXT:
+		case WM_UPDATEUISTATE:
+		{
+			const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
+			if (!dmlib::isEnabled()
+				|| !dmlib::isThemeDark()
+				|| (nStyle & WS_DISABLED) == 0
+				|| !hasEmbossedDisabledText(nStyle))
+			{
+				break;
+			}
+
+			pStaticTextData->m_isEnabled = false;
+
+			::SetWindowLongPtr(hWnd, GWL_STYLE, nStyle & ~WS_DISABLED);
+			const auto retVal = ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+			::SetWindowLongPtr(hWnd, GWL_STYLE, ::GetWindowLongPtr(hWnd, GWL_STYLE) | WS_DISABLED);
+			return retVal;
 		}
 
 		default:
