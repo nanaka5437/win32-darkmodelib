@@ -1199,12 +1199,25 @@ static void setBtnCtrlSubclassAndTheme(HWND hWnd, DarkModeParams p) noexcept
 
 		case BS_PUSHBUTTON:
 		case BS_DEFPUSHBUTTON:
+		{
+			if (p.m_theme)
+			{
+				::SetWindowTheme(hWnd, p.m_themeClassName, nullptr);
+			}
+			break;
+		}
+
 		case BS_SPLITBUTTON:
 		case BS_DEFSPLITBUTTON:
 		{
 			if (p.m_theme)
 			{
 				::SetWindowTheme(hWnd, p.m_themeClassName, nullptr);
+			}
+
+			if (p.m_subclass)
+			{
+				dmlib_subclass::SetSubclass<dmlib_subclass::SplitButtonData>(hWnd, dmlib_subclass::SplitButtonSubclass, dmlib_subclass::SubclassID::splitButton);
 			}
 			break;
 		}

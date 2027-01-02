@@ -734,6 +734,218 @@ LRESULT CALLBACK dmlib_subclass::ButtonSubclass(
 }
 
 /**
+ * @brief Repaints divider and glyph of a disabled split button.
+ *
+ * System paints disabled divider and glyph with highlight suitable only for light background.
+ * They are replaced with subdued divider and glyph of the same button painted as enabled,
+ * so size, position, and custom glyph or image are always same as for the enabled button.
+ *
+ * @param[in]       hWnd        Handle to the split button control.
+ * @param[in]       hdc         Device context with already painted button.
+ * @param[in]       rcClient    Client rectangle of the button.
+ * @param[in,out]   btnData     Theme handle and buffers.
+ *
+ * @see paintDisabledSplitButton()
+ */
+static void paintDisabledSplitPart(HWND hWnd, HDC hdc, const RECT& rcClient, dmlib_subclass::SplitButtonData& btnData) noexcept
+{
+	const auto& hTheme = btnData.m_themeData.getHTheme();
+
+	BUTTON_SPLITINFO splitInfo{};
+	splitInfo.mask = BCSIF_STYLE | BCSIF_SIZE;
+	RECT rcSplit{};
+	if (Button_GetSplitInfo(hWnd, &splitInfo) == FALSE
+		|| FAILED(::GetThemeBackgroundContentRect(hTheme, hdc, BP_PUSHBUTTON, PBS_DISABLED, &rcClient, &rcSplit)))
+	{
+		return;
+	}
+
+	const LONG cxSplit = splitInfo.size.cx + 1; // glyph with divider
+	if ((splitInfo.uSplitStyle & BCSS_ALIGNLEFT) == BCSS_ALIGNLEFT)
+	{
+		rcSplit.right = std::min(rcSplit.right, rcClient.left + cxSplit);
+	}
+	else
+	{
+		rcSplit.left = std::max(rcSplit.left, rcClient.right - cxSplit);
+	}
+
+	if (::IsRectEmpty(&rcSplit) == TRUE || !btnData.m_bufferSplit.ensureBuffer(hdc, rcClient))
+	{
+		return;
+	}
+
+	const auto& hdcSplit = btnData.m_bufferSplit.getHMemDC();
+
+	btnData.m_isStyleChanging = true;
+	const auto nStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE);
+	::SetWindowLongPtr(hWnd, GWL_STYLE, nStyle & ~WS_DISABLED);
+	::DefSubclassProc(hWnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(hdcSplit), PRF_CLIENT);
+	::SetWindowLongPtr(hWnd, GWL_STYLE, nStyle);
+	btnData.m_isStyleChanging = false;
+
+	::DrawThemeBackground(hTheme, hdc, BP_PUSHBUTTON, PBS_DISABLED, &rcClient, &rcSplit);
+
+	static constexpr BYTE alpha = 128;
+	static constexpr BLENDFUNCTION blendFn{ AC_SRC_OVER, 0, alpha, 0 };
+	const int width = rcSplit.right - rcSplit.left;
+	const int height = rcSplit.bottom - rcSplit.top;
+	::GdiAlphaBlend(hdc, rcSplit.left, rcSplit.top, width, height, hdcSplit, rcSplit.left, rcSplit.top, width, height, blendFn);
+}
+
+/**
+ * @brief Paints a disabled split button for dark mode.
+ *
+ * Whole button is painted by the system, only the split part is then corrected.
+ *
+ * @param[in]       hWnd        Handle to the split button control.
+ * @param[in]       hdc         Device context to draw into.
+ * @param[in,out]   btnData     Theme handle and buffers.
+ *
+ * @see paintDisabledSplitPart()
+ */
+static void paintDisabledSplitButton(HWND hWnd, HDC hdc, dmlib_subclass::SplitButtonData& btnData) noexcept
+{
+	RECT rcClient{};
+	::GetClientRect(hWnd, &rcClient);
+
+	if (!btnData.m_bufferData.ensureBuffer(hdc, rcClient))
+	{
+		::DefSubclassProc(hWnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(hdc), PRF_CLIENT);
+		return;
+	}
+
+	const auto& hMemDC = btnData.m_bufferData.getHMemDC();
+	::DefSubclassProc(hWnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(hMemDC), PRF_CLIENT);
+	paintDisabledSplitPart(hWnd, hMemDC, rcClient, btnData);
+	::BitBlt(hdc, 0, 0, rcClient.right, rcClient.bottom, hMemDC, 0, 0, SRCCOPY);
+}
+
+/**
+ * @brief Checks whether the button is a disabled split button which needs corrected painting.
+ *
+ * @param[in] hWnd Handle to the button control.
+ * @return `true` if the button is a disabled split button and dark mode is used.
+ */
+[[nodiscard]] static bool needsDisabledSplitPaint(HWND hWnd) noexcept
+{
+	const auto nBtnStyle = ::GetWindowLongPtr(hWnd, GWL_STYLE) & BS_TYPEMASK;
+	return (nBtnStyle == BS_SPLITBUTTON || nBtnStyle == BS_DEFSPLITBUTTON)
+		&& ::IsWindowEnabled(hWnd) == FALSE
+		&& dmlib::isEnabled()
+		&& dmlib::isThemeDark();
+}
+
+/**
+ * @brief Window subclass procedure for split buttons.
+ *
+ * Only disabled split buttons in dark mode are painted, everything else is handled by the system.
+ *
+ * @param[in]   hWnd        Window handle being subclassed.
+ * @param[in]   uMsg        Message identifier.
+ * @param[in]   wParam      Message-specific data.
+ * @param[in]   lParam      Message-specific data.
+ * @param[in]   uIdSubclass Subclass identifier.
+ * @param[in]   dwRefData   SplitButtonData instance.
+ * @return LRESULT Result of message processing.
+ *
+ * @see paintDisabledSplitButton()
+ */
+LRESULT CALLBACK dmlib_subclass::SplitButtonSubclass(
+	HWND hWnd,
+	UINT uMsg,
+	WPARAM wParam,
+	LPARAM lParam,
+	UINT_PTR uIdSubclass,
+	DWORD_PTR dwRefData
+) noexcept
+{
+	auto* pBtnData = reinterpret_cast<SplitButtonData*>(dwRefData);
+	auto& themeData = pBtnData->m_themeData;
+
+	switch (uMsg)
+	{
+		case WM_NCDESTROY:
+		{
+			::RemoveWindowSubclass(hWnd, SplitButtonSubclass, uIdSubclass);
+			auto u_ptrData = std::unique_ptr<SplitButtonData>(pBtnData);
+			u_ptrData.reset();
+			break;
+		}
+
+		case WM_PRINTCLIENT:
+		case WM_PAINT:
+		{
+			if (!needsDisabledSplitPaint(hWnd) || !themeData.ensureTheme(hWnd))
+			{
+				break;
+			}
+
+			PAINTSTRUCT ps{};
+			auto hdc = reinterpret_cast<HDC>(wParam);
+			if (hdc == nullptr)
+			{
+				hdc = ::BeginPaint(hWnd, &ps);
+			}
+
+			paintDisabledSplitButton(hWnd, hdc, *pBtnData);
+
+			if (ps.hdc != nullptr)
+			{
+				::EndPaint(hWnd, &ps);
+			}
+
+			return 0;
+		}
+
+		case WM_ENABLE:
+		{
+			if (needsDisabledSplitPaint(hWnd))
+			{
+				// Disabled button should not stay hot, it would affect color of the split part
+				::DefSubclassProc(hWnd, WM_MOUSELEAVE, 0, 0);
+			}
+			break;
+		}
+
+		case WM_SETTEXT:
+		case WM_UPDATEUISTATE:
+		{
+			// The system paints the button directly, out of WM_PAINT, so it is corrected immediately
+			const auto retVal = ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+			if (needsDisabledSplitPaint(hWnd))
+			{
+				::RedrawWindow(hWnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+			}
+			return retVal;
+		}
+
+		case WM_STYLECHANGING:
+		case WM_STYLECHANGED:
+		{
+			if (pBtnData->m_isStyleChanging)
+			{
+				return 0;
+			}
+			break;
+		}
+
+		case WM_DPICHANGED_AFTERPARENT:
+		case WM_THEMECHANGED:
+		{
+			themeData.closeTheme();
+			break;
+		}
+
+		default:
+		{
+			break;
+		}
+	}
+	return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
+/**
  * @brief Paints a group box frame and text with custom colors.
  *
  * Handles drawing a themed group box with optional centered text, styled borders,

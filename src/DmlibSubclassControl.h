@@ -99,6 +99,28 @@ namespace dmlib_subclass
 	};
 
 	/**
+	 * @struct SplitButtonData
+	 * @brief Stores theme handle and buffers used to paint disabled split buttons.
+	 *
+	 * Members:
+	 * - `m_themeData` : RAII-managed theme handle for `VSCLASS_BUTTON`.
+	 * - `m_bufferData` : Buffer wrapper for the whole button.
+	 * - `m_bufferSplit` : Buffer wrapper with the button painted as enabled, source for the split part.
+	 * - `m_isStyleChanging` : Indicates that `WS_DISABLED` is temporarily changed while painting.
+	 *
+	 * @see ThemeData
+	 * @see BufferData
+	 */
+	struct SplitButtonData
+	{
+		ThemeData m_themeData{ VSCLASS_BUTTON };
+		BufferData m_bufferData;
+		BufferData m_bufferSplit;
+
+		bool m_isStyleChanging = false;
+	};
+
+	/**
 	 * @struct UpDownData
 	 * @brief Stores layout and state for a owner drawn up-down (spinner) control.
 	 *
@@ -438,6 +460,7 @@ namespace dmlib_subclass
 	};
 
 	LRESULT CALLBACK ButtonSubclass(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) DMLIB_BUF_NOEXCEPT;
+	LRESULT CALLBACK SplitButtonSubclass(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept;
 	LRESULT CALLBACK GroupboxSubclass(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) DMLIB_BUF_NOEXCEPT;
 	LRESULT CALLBACK UpDownSubclass(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept;
 	LRESULT CALLBACK TabPaintSubclass(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept;
